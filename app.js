@@ -101,38 +101,42 @@
   if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); } window.addEventListener('resize', fit);
 
   /* ---------- cards ---------- */
-  const KC = { p: (x) => x.r, c: () => 'geo', a: () => 'geo', r: () => 'geo', e: () => 'ev' };
-  const kind = (x) => (x.k === 'p' ? `${ROLE[x.r]} ה־${x.num}` : x.k === 'c' ? (x.cap ? `בירת ${x.cap}` : I['r:' + x.rg].sh) : x.k === 'a' ? 'חבל ארץ' : x.k === 'r' ? 'אזור במפה' : 'ציר הזמן');
-  const names = (a) => a.map((id) => I[id].n.replace(/\s*\(.*?\)/g, '')).join(' ואז ');
+  const KC = { l: () => 'geo', p: (x) => x.r, c: () => 'geo', a: () => 'geo', r: () => 'geo', e: () => 'ev' };
+  const PK = { city: 'עיר או מועצה מקומית', kib: 'קיבוץ', mosh: 'מושב', vil: 'יישוב', water: 'נחל, נהר או מעיין', nat: 'טבע', old: 'אתר עתיק', hood: 'שכונה', site: 'אתר' };
+  const tc = (p) => `var(--t${p >= 100 ? 100 : p >= 80 ? 85 : p >= 60 ? 60 : p >= 30 ? 30 : 10})`, tune = (p) => SND[p >= 100 ? 100 : p >= 80 ? 85 : p >= 60 ? 60 : p >= 30 ? 30 : 10];
+  const ROLES = ['pm', 'pres', 'def', 'cos'];
+  const kind = (x) => (x.k === 'p' ? IL.label(x) : x.k === 'l' ? `${PK[x.pk]} · ${I['r:' + x.rg].sh}` : x.k === 'c' ? (x.cap ? `בירת ${x.cap}` : I['r:' + x.rg].sh) : x.k === 'a' ? 'חבל ארץ' : x.k === 'r' ? 'אזור במפה' : 'ציר הזמן');
+  // the four people in office when it happened
+  const cast = (x, now) => `<div class="cast">${ROLES.filter((q) => x.h[q]).map((q) => { const a = x.h[q].map((id) => I[id]); return `<div class="${q === now ? 'now' : ''}" style="--kc:var(--${q})"><img src="${a[0].img}" alt=""><b>${a.map((p) => p.sh).join(' ואז ')}</b><span>${{ pm: 'ראש ממשלה', pres: 'נשיא', def: 'שר ביטחון', cos: 'רמטכ״ל' }[q]}</span></div>`; }).join('')}</div>`;
   function card(id, r = Math.random) {
     const x = I[id]; let body = '', y = '';
     if (x.k === 'p') {
       y = x.sp + (x.party.length ? ' · ' + [...new Set(x.party)].join(', ') : '');
       const two = IL.shuffle(x.ev, r).slice(0, 2).sort((a, b) => x.ev.indexOf(a) - x.ev.indexOf(b));
       body = `<ul>${two.map((e) => `<li>${e}</li>`).join('')}</ul>`;
-      const also = Object.values(I).filter((q) => q.k === 'p' && q.who === x.who && q !== x); if (also.length) body += `<p>היה גם ${also.map((q) => `${ROLE[q.r]} ה־${q.num}`).join(', ')}.</p>`;
-    } else if (x.k === 'c') body = x.cap ? '' : `<ul>${x.facts.map((e) => `<li>${e}</li>`).join('')}</ul>`;
-    else if (x.k === 'e') { y = x.when; body = `<p>${x.d}</p><p class="small">${['pm', 'pres', 'cos'].filter((q) => x.h[q]).map((q) => `${ROLE[q]}: ${names(x.h[q])}`).join(' · ')}</p>`; }
-    else body = `<p>${x.d}</p>`;
-    return `<div class="card" style="--kc:var(--${KC[x.k](x)})">${x.img ? `<img src="${x.img}" alt="">` : ''}<div class="b"><div class="k">${kind(x)}</div><h3>${x.n}</h3>${y ? `<div class="y num">${y}</div>` : ''}${body}</div></div>`;
+      const also = Object.values(I).filter((q) => q.k === 'p' && q.who === x.who && q !== x); if (also.length) body += `<p>היה גם ${also.map((q) => IL.label(q)).join(', ')}.</p>`;
+    } else if (x.k === 'c') body = x.cap ? '' : `${x.d ? `<p>${x.d}</p>` : ''}<ul>${x.facts.map((e) => `<li>${e}</li>`).join('')}</ul>`;
+    else if (x.k === 'e') { y = x.when; body = `<p>${x.d}</p>`; }
+    else body = x.d ? `<p>${x.d}</p>` : '';
+    return `<div class="card" style="--kc:var(--${KC[x.k](x)})">${x.img ? `<img src="${x.img}" alt="">` : ''}<div class="b"><div class="k">${kind(x)}</div><h3>${x.n}</h3>${y ? `<div class="y num">${y}</div>` : ''}${body}</div></div>${x.k === 'e' ? cast(x) : ''}`;
   }
 
   /* ---------- home ---------- */
   let R = null;   // the round being played
-  const TOPICS = [['pm', 'ראשי ממשלה'], ['pres', 'נשיאים'], ['cos', 'רמטכ״לים'], ['map', 'המפה'], ['event', 'אירועים']];
-  const GROUPS = [['pm', 'ראשי ממשלה', (x) => x.k === 'p' && x.r === 'pm'], ['pres', 'נשיאים', (x) => x.k === 'p' && x.r === 'pres'], ['cos', 'רמטכ״לים', (x) => x.k === 'p' && x.r === 'cos'], ['city', 'ערים', (x) => x.k === 'c' && !x.cap], ['reg', 'אזורים', (x) => x.k === 'a' || x.k === 'r'], ['event', 'אירועים', (x) => x.k === 'e'], ['cap', 'בירות', (x) => x.k === 'c' && x.cap]];
-  const total = () => { const a = Object.keys(I); return [a.filter((id) => st.got[id]).length, a.length]; };
+  const TOPICS = [['pm', 'ראשי ממשלה'], ['def', 'שרי ביטחון'], ['cos', 'רמטכ״לים'], ['pres', 'נשיאים'], ['event', 'מלחמות ואירועים'], ['map', 'מקומות בארץ']];
+  const GROUPS = [['pm', 'ראשי ממשלה', (x) => x.k === 'p' && x.r === 'pm'], ['def', 'שרי ביטחון', (x) => x.k === 'p' && x.r === 'def'], ['cos', 'רמטכ״לים', (x) => x.k === 'p' && x.r === 'cos'], ['pres', 'נשיאים', (x) => x.k === 'p' && x.r === 'pres'],
+    ['event', 'מלחמות ואירועים', (x) => x.k === 'e'], ['place', 'מקומות', (x) => x.k === 'l' || (x.k === 'c' && !x.cap)], ['reg', 'אזורים', (x) => x.k === 'a' || x.k === 'r'], ['cap', 'בירות', (x) => x.k === 'c' && x.cap]];
   function home() {
-    stopClock(); R = null; document.activeElement && document.activeElement.blur(); clearMap();
-    const t = today(), done = st.days[t] != null, mid = !done && st.daily && st.daily.date === t && st.daily.ans.length, [g, n] = total(), sk = IL.streak(st.days, t);
-    ui.innerHTML = `<div class="hero" data-top><h1>מהחרמון לאילת</h1><p>7 שאלות. ככל שהתשובה נדירה יותר, נוסעים דרומה יותר.</p></div><div class="grow"></div>
+    stopClock(); R = null; gRoad.style.display = jeep.style.display = ''; svg.classList.remove('tap'); document.activeElement && document.activeElement.blur(); clearMap();
+    const t = today(), done = st.days[t] != null, mid = !done && st.daily && st.daily.date === t && st.daily.ans.length, sk = IL.streak(st.days, t);
+    ui.innerHTML = `<div class="hero" data-top><h1>מהחרמון לאילת</h1><p>7 שאלות. כל נקודה מקדמת אותך דרומה.</p></div><div class="grow"></div>
       <div class="sheet" data-bot>
         <button class="btn p" data-a="daily">${done ? `האתגר היומי: ${st.days[t]} נקודות` : mid ? 'להמשיך את האתגר היומי' : 'האתגר היומי'}</button>
-        <button class="btn" data-a="free" data-t="all">סיבוב חופשי</button>
+        <div class="two"><button class="btn" data-a="free" data-t="all">סיבוב חופשי</button><button class="btn" data-a="album">ללמוד</button></div>
         <div class="lab">סיבוב בנושא אחד</div>
         <div class="chips">${TOPICS.map(([k, s]) => `<button class="chip" data-a="free" data-t="${k}">${s}</button>`).join('')}</div>
-        <div class="facts num"><span>רצף: <b>${sk}</b> ${sk === 1 ? 'יום' : 'ימים'}</span><span>שיא: <b>${st.best}</b></span><span>אלבום: <b>${g}</b> מתוך ${n}</span></div>
-        <div class="three"><button class="btn" data-a="album">האלבום</button><button class="btn" data-a="atlas">המפה המלאה</button><button class="btn" data-a="how">הסבר והגדרות</button></div>
+        <div class="facts num"><span>רצף: <b>${sk}</b> ${sk === 1 ? 'יום' : 'ימים'}</span><span>שיא: <b>${st.best}</b></span><span>סיבובים: <b>${st.rounds}</b></span></div>
+        <div class="two low"><button class="btn" data-a="atlas">המפה המלאה</button><button class="btn" data-a="how">הסבר והגדרות</button></div>
       </div>`;
     refit = () => { go(aim(ISRAEL, 14), 0); }; jf = 0; refit();
   }
@@ -153,8 +157,8 @@
   let tick = 0, left = 0, pre = 0, shownAt = 0;
   function stopClock() { clearInterval(tick); tick = 0; }
   function ask() {
-    const c = CAT[R.cats[R.i]]; R.c = c; R.hint = null; R.state = 'ask'; shownAt = Date.now(); clearMap();
-    ui.innerHTML = `<div data-top>${bar(R.i)}<div class="sign"><div>${c.gold ? '<span class="gold">שאלת זהב: מעט תשובות</span>' : ''}<h2>${c.t}</h2></div></div>
+    const c = CAT[R.cats[R.i]]; R.c = c; R.hint = null; R.miss = 0; R.state = 'ask'; shownAt = Date.now(); clearMap();
+    ui.innerHTML = `<div data-top>${bar(R.i)}<div class="sign"><div><h2>${c.t}</h2>${c.sub ? `<p class="sub">${c.sub}</p>` : ''}<span class="worth num">${c.one ? `שווה ${c.pt} נקודות` : 'הרבה תשובות נכונות · נדירה שווה יותר'}</span></div></div>
       ${st.clock ? `<div class="clock" id="clk"><b class="num">${CLOCK}</b><div class="bar"><i></i></div></div>` : ''}</div><div class="grow"></div>
       <form class="dock" data-bot autocomplete="off"><div id="sub"><div class="rowb"><div class="msg" id="msg" aria-live="polite">${st.clock ? 'קוראים את השאלה…' : 'בלי שעון. קח את הזמן.'}</div><button type="button" class="link" data-a="hint">רמז</button></div></div>
       <div class="ask"><input id="inp" type="text" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="התשובה שלך" aria-label="התשובה שלך"><button class="btn p">נוסעים</button></div></form>`;
@@ -170,23 +174,24 @@
     if (n < b4 && n <= 5 && n > 0) tone([[660, 0.07, 0.04]]);
     if (left <= 0) reveal(null);
   }
-  const why = (id) => { const x = I[id]; return x.k === 'p' ? `${ROLE[x.r]} ה־${x.num}, ${x.sp}` : x.k === 'c' ? (x.cap ? `בירת ${x.cap}` : I['r:' + x.rg].sh) : x.k === 'e' ? x.when : kind(x); };
+  const why = (id) => { const x = I[id]; return x.k === 'p' ? `${IL.label(x)}, ${x.sp}` : x.k === 'l' ? kind(x) : x.k === 'c' ? (x.cap ? `בירת ${x.cap}` : I['r:' + x.rg].sh) : x.k === 'e' ? x.when : kind(x); };
   function say(t, bad = true) { const m = $('#msg'); if (!m) return; m.textContent = t; m.className = 'msg' + (bad ? ' bad' : ''); if (bad) { tone([[196, 0.16, 0.06]]); buzz(30); } }
   function submit(text) {
     if (R.state !== 'ask') return; const c = R.c, m = IL.match(c, text), x = m.id && I[m.id], i = $('#inp');
     if (m.s === 'short') return;
     if (m.s === 'ok') return take(m.id, m.fix);
     if (m.s === 'choose') {
-      $('#sub').innerHTML = `<div class="msg" id="msg">למי או למה התכוונת?</div><div class="chips">${m.ids.slice(0, 4).map((id) => `<button type="button" class="chip" data-a="pick" data-id="${esc(id)}">${I[id].n}</button>`).join('')}</div>`; return;
+      $('#sub').innerHTML = `<div class="msg" id="msg">${m.fix ? 'התכוונת לזה?' : 'למי או למה התכוונת?'}</div><div class="chips">${m.ids.slice(0, 4).map((id) => `<button type="button" class="chip" data-a="pick" data-id="${esc(id)}">${I[id].n}</button>`).join('')}</div>`; return;
     }
     i.select();
-    if (m.s === 'wrong') say(`${x.k === 'p' ? x.n : x.sh || x.n} לא מתאים כאן (${why(m.id)}). נסה אחר.`);
+    if (c.one && m.s === 'wrong') { R.miss++; const n = IL.score(c, c.m[0], 0, false, R.miss).p; say(`לא ${x.n.replace(/\s*\(.*?\)/g, '')}. נסה שוב, עכשיו זה שווה ${n}.`); }
+    else if (m.s === 'wrong') say(x.k === 'e' || x.k === 'p' ? `${x.sh || x.n} לא מתאים כאן (${why(m.id)}). נסה אחר.` : `${x.sh || x.n} לא עונה על השאלה (${why(m.id)}). נסה אחר.`);
     else if (m.s === 'maybe') say(`${x.sh || x.n}: מקרה גבולי, לא נספר ולא נפסל. נסה אחר.`);
     else if (m.s === 'first') say('צריך גם שם משפחה.');
-    else say(c.topic === 'map' ? 'זה לא ברשימה של המפה שלנו. נסה אחר.' : c.topic === 'event' ? 'זה לא בציר הזמן שלנו. נסה אחר.' : 'לא זיהיתי את השם. נסה שוב או אחר.');
+    else say(c.topic === 'map' ? 'לא מצאתי מקום כזה. בדוק את הכתיב או נסה אחר.' : c.topic === 'event' ? 'לא מצאתי אירוע כזה. נסה אחר.' : 'לא זיהיתי את השם. נסה שוב או אחר.');
   }
   function take(id, fix) {
-    if (R.state !== 'ask') return; const w = I[id].who; if (usedNow().some((u) => u === id || (w && I[u].who === w))) { $('#inp') && $('#inp').select(); return say('כבר ענית את זה בסיבוב הזה. נסה אחר.'); }
+    if (R.state !== 'ask') return; const w = I[id].who; if (!R.c.one && usedNow().some((u) => u === id || (w && I[u].who === w))) { $('#inp') && $('#inp').select(); return say('כבר ענית את זה בסיבוב הזה. נסה אחר.'); }
     reveal(id, fix);
   }
   function askHint() {
@@ -196,42 +201,45 @@
   }
   function reveal(id, fix) {
     if (R.state !== 'ask') return; stopClock(); R.state = 'reveal'; shownAt = Date.now(); const c = R.c, hinted = !!R.hint; document.activeElement && document.activeElement.blur();
-    const s = id ? IL.score(c, id, st.got[id] || 0, hinted) : { p: 0 };
-    const more = IL.suggest(c, st, [...usedNow(), ...(id ? [id] : []), ...R.shown], Math.random) || IL.suggest(c, st, id ? [id] : [], Math.random);
+    const s = id ? IL.score(c, id, st.got[id] || 0, hinted, R.miss) : { p: 0 };
+    const more = c.one ? c.e || null : IL.suggest(c, st, [...usedNow(), ...(id ? [id] : []), ...R.shown], Math.random) || IL.suggest(c, st, id ? [id] : [], Math.random);
     R.ans.push({ c: c.id, id: id || null, p: s.p }); R.score += s.p;
     if (id) { st.got[id] = (st.got[id] || 0) + 1; if (st.box[id]) IL.grade(st, id, true, today()); }
     if (more) { st.seen[more] = (st.seen[more] || 0) + 1; R.shown.unshift(more); }
-    if (hinted && !id) R.shown.unshift(R.hint.ok);
-    st.recent = st.recent.filter((x) => x !== c.id).concat(c.id).slice(-60);
+    if (c.one && !id) { const key = c.e || c.m[0]; IL.grade(st, key, false, today()).k = c.e ? c.topic : 'fact'; R.missed = (R.missed || []).concat(key); st.seen[c.m[0]] = (st.seen[c.m[0]] || 0) + 1; }   // comes back in a later round
+    else if (hinted && !id) R.shown.unshift(R.hint.ok);
+    st.recent = st.recent.filter((x) => x !== c.id).concat(c.id).slice(-200);
     if (R.mode === 'daily') st.daily = { date: R.date, cats: R.cats, ans: R.ans, score: R.score, shown: R.shown };
     save(); R.i++;
-    tone(id ? SND[s.p] : [[262, 0.2, 0.06], [196, 0.3, 0.06]]); if (id) buzz(s.p >= 60 ? [20, 40, 40] : 20);
-    const label = (q) => I[q].k === 'p' ? I[q].n : I[q].sh || I[q].n, all = c.m.slice().sort((a, b) => IL.points(c, b) - IL.points(c, a));
-    const head = id ? `<div class="res" style="--tc:var(--t${s.p})"><b class="num">${s.p}+</b><span>${s.name}</span></div>${s.worn ? '<div class="small">ענית את זה כבר לפחות שלוש פעמים, ולכן ירדה דרגה. תשובה חדשה שווה יותר.</div>' : ''}${fix ? `<div class="small">תיקנתי כתיב: ${label(id)}</div>` : ''}`
-      : `<div class="res" style="--tc:var(--bad)"><b class="num">0</b><span>${hinted && R.hint.miss ? `לא, התשובה הייתה ${label(R.hint.ok)}` : 'נגמר הזמן'}</span></div>`;
-    const second = !id && hinted ? R.hint.ok : more;
-    ui.innerHTML = `<div data-top>${bar(-1)}</div><div class="grow"></div><div class="sheet in" data-bot style="max-height:${['c', 'a', 'r'].includes(I[c.m[0]].k) ? 52 : 62}%"><div class="scroll">${head}${id ? card(id) : ''}
-      ${second ? `<div class="sec">${id ? 'תשובה שלא חשבת עליה' : 'אחת התשובות הנכונות'}${id ? ` (${IL.points(c, second)} נקודות)` : ''}</div>${card(second)}` : ''}
-      <details><summary>כל התשובות (${c.m.length})</summary><div class="all">${all.map((q) => `<div style="--tc:var(--t${IL.points(c, q)})"><span>${label(q)}</span><span class="num">${IL.points(c, q)}</span></div>`).join('')}</div></details></div>
+    tone(id ? tune(s.p) : [[262, 0.2, 0.06], [196, 0.3, 0.06]]); if (id) buzz(s.p >= 60 ? [20, 40, 40] : 20);
+    const label = (q) => I[q].k === 'p' ? I[q].n : I[q].sh || I[q].n, geo = IL.group(I[c.m[0]]) === 'm';
+    const head = id ? `<div class="res" style="--tc:${tc(s.p)}"><b class="num">${s.p}+</b><span>${s.name}</span></div>${s.worn ? '<div class="small">ענית את זה כבר לפחות שלוש פעמים, ולכן ירדה דרגה. תשובה חדשה שווה יותר.</div>' : ''}${fix ? `<div class="small">תיקנתי כתיב: ${label(id)}</div>` : ''}`
+      : `<div class="res" style="--tc:var(--bad)"><b class="num">0</b><span>${c.one ? `התשובה: ${label(c.m[0])}` : hinted && R.hint.miss ? `לא, התשובה הייתה ${label(R.hint.ok)}` : 'נגמר הזמן'}</span></div>`;
+    const second = c.one ? c.e : !id && hinted ? R.hint.ok : more, main = c.one ? c.m[0] : id;
+    let list = '';
+    if (!c.one) {   // a few of the best known and a few of the rare ones; all of them when there are not many
+      const by = c.m.slice().sort((a, b) => I[b].v - I[a].v), rows = by.length <= 45 ? by : by.slice(0, 20).concat(by.slice(60).filter((q) => I[q].d).filter((_, i, a) => i % Math.max(1, Math.floor(a.length / 15)) === 0).slice(0, 15));
+      list = `<details><summary>עוד תשובות נכונות (${c.m.length.toLocaleString('he')})</summary><div class="all">${rows.map((q) => `<div style="--tc:${tc(IL.points(c, q))}"><span>${label(q)}</span><span class="num">${IL.points(c, q)}</span></div>`).join('')}</div></details>`;
+    }
+    ui.innerHTML = `<div data-top>${bar(-1)}</div><div class="grow"></div><div class="sheet in" data-bot style="max-height:${geo ? 52 : 66}%"><div class="scroll">${head}${c.one && c.e ? `<div class="sec">${I[c.e].n} · ${I[c.e].when}</div>${cast(I[c.e], c.topic)}` : ''}${main ? card(main) : ''}
+      ${c.one && c.e ? `<p>${I[c.e].d}</p>` : ''}${second && !c.one ? `<div class="sec">${id ? `תשובה שלא חשבת עליה (${IL.points(c, second)} נקודות)` : 'אחת התשובות הנכונות'}</div>${card(second)}` : ''}${list}</div>
       <button class="btn p" data-a="next">${R.i >= Q ? 'לשאלות הסיום' : 'לשאלה הבאה'}</button></div>`;
-    drive(c, id, second, s.p);
+    drive(c, main, c.one ? null : second, s.p);
   }
   async function drive(c, id, more, p) {
     const f = Math.min(1, R.score / 700), me = R; refit = null; let b = around(f, 60);
     if (p) { if (!(await go(aim(join(around(jf, 40), around(f, 40)), 20), 350))) return; if (!(await go(aim(around(f, 80), 10), 900 + p * 8, f))) return; }
     if (R !== me || R.state !== 'reveal') return;
-    const first = I[c.m[0]], geo = ['c', 'a', 'r'].includes(first.k);
-    if (geo) {
-      if (first.k === 'c') c.m.filter((q) => q !== id && q !== more).sort((a, z) => I[a].v - I[z].v).forEach((q) => dot(I[q].xy, I[q].n)); else [...(more ? [more] : []), ...(id ? [id] : [])].forEach((q) => light(q, q === id ? 'ok' : ''));
-    }
+    const first = I[c.m[0]], geo = IL.group(first) === 'm', flat = geo && first.k !== 'a' && first.k !== 'r', top = flat ? c.m.slice().sort((a, z) => I[z].v - I[a].v).slice(0, 28) : [];
+    if (flat) top.filter((q) => q !== id && q !== more).reverse().forEach((q) => dot(I[q].xy, I[q].n)); else if (geo) [more, id].filter(Boolean).forEach((q) => light(q, q === id ? 'ok' : ''));
     [[more, 'new'], [id, 'me']].forEach(([q, k]) => { if (!q || !I[q].xy) return; const x = I[q], V = { buried: 'קבר', born: 'לידה', lives: 'מגורים', grew: 'ילדות' }; dot(x.xy, x.k === 'p' ? `${x.last} (${V[x.rel]})` : x.sh || x.n, k); b = join(b, boxOf(q)); });
-    if (geo && first.k === 'c' && !first.cap && !c.m.some((q) => I[q].cap)) c.m.forEach((q) => { b = join(b, boxOf(q)); });
+    if (flat && !first.cap && !c.m.some((q) => I[q].cap)) top.forEach((q) => { b = join(b, boxOf(q)); });
     if (!id && !geo && more && !I[more].xy) b = around(f, 90);
     refit = () => { go(aim(b, 40), 0).then(tidy); }; if (await go(aim(b, 40), 700)) tidy();
   }
 
   /* ---------- three closing questions ---------- */
-  function closingStart() { R.state = 'closing'; R.q = IL.closing(st, R.shown.concat(usedNow()), today(), Math.random)
+  function closingStart() { R.state = 'closing'; R.q = IL.closing(st, [...new Set(R.shown.concat(usedNow()))].filter((id) => !(R.missed || []).includes(id)).slice(0, 12), today(), Math.random)
     .map((id) => IL.question(id, Math.random, st.box[id] && st.box[id].b === 0 ? st.box[id].k : '')); R.qi = 0; R.qok = 0; R.q.length ? closingAsk() : end(); }
   function closingAsk() {
     const q = R.q[R.qi]; R.qa = null; shownAt = Date.now(); clearMap(); svg.classList.toggle('tap', q.map === 'pin'); gRoad.style.display = jeep.style.display = q.map ? 'none' : '';
@@ -262,7 +270,7 @@
       <div><div class="small">${f >= 1 ? 'הגעת עד הסוף' : f === 0 ? 'עוד לא יצאת לדרך' : 'הגעת עד'}</div><div class="qbig" style="text-align:start;font-size:36px">${f >= 1 ? 'אילת!' : stop[0]}</div>
       <p class="num"><b>${R.score}</b> מתוך 700 נקודות · ${Math.round(f * M.km)} ק״מ בדרך${best ? ' · <b class="okc">שיא חדש</b>' : ''}</p>${nx ? `<p class="small">עוד ${Math.max(1, Math.ceil(nx[1] * 700 - R.score))} נקודות והיית ב${nx[0].replace(/^ה(?=חרמון)/, '')}.</p>` : ''}
       ${R.q && R.q.length ? `<p class="small">שאלות הסיום: ${R.qok} נכונות מתוך ${R.q.length}.</p>` : ''}${R.mode === 'daily' ? `<p class="small">${sk === 1 ? 'יום אחד ברצף.' : sk + ' ימים ברצף.'} אתגר חדש נפתח בחצות.</p>` : ''}</div>
-      <div class="all">${R.ans.map((a) => `<div style="--tc:var(--t${a.p || 10})"><span>${CAT[a.c] ? CAT[a.c].t : ''}<br><b>${a.id && I[a.id] ? I[a.id].sh && I[a.id].k !== 'p' ? I[a.id].sh : I[a.id].n : 'בלי תשובה'}</b></span><span class="num">${a.p}</span></div>`).join('')}</div></div>
+      <div class="all">${R.ans.map((a) => `<div style="--tc:${tc(a.p)}"><span>${CAT[a.c] ? CAT[a.c].sub || CAT[a.c].t : ''}<br><b>${a.id && I[a.id] ? I[a.id].sh && I[a.id].k !== 'p' ? I[a.id].sh : I[a.id].n : 'בלי תשובה'}</b></span><span class="num">${a.p}</span></div>`).join('')}</div></div>
       <div class="two"><button class="btn p" data-a="free" data-t="${R.topic || 'all'}">סיבוב ${R.topic && R.topic !== 'all' ? 'נוסף' : 'חופשי'}</button><button class="btn" data-a="home">למסך הבית</button></div></div>`;
     M.stops.forEach((s) => { if (s !== stop && s[1] <= f) dot([s[2], s[3]], s[0], 'stop'); }); if (stop) dot([stop[2], stop[3]], stop[0], 'stop fin', 22);
     const to = () => aim([60, 0, 400, 1005], 12); refit = () => go(to(), 0).then(tidy); go(to(), 800).then((k) => k && tidy());
@@ -270,37 +278,57 @@
   }
 
   /* ---------- album, help ---------- */
-  let tab = 'pm';
+  let tab = 'pm', reg = 'all', find = '';
+  const isP = (x) => x.k === 'l' || (x.k === 'c' && !x.cap);
+  const row = (id) => { const x = I[id]; return `<button class="line" data-a="card" data-id="${esc(id)}"><span><b>${x.k === 'e' ? x.n : x.sh || x.n}</b><span class="small">${x.k === 'e' ? x.when : x.k === 'l' ? kind(x) : x.k === 'c' && !x.cap ? `${PK[x.pk]} · ${I['r:' + x.rg].sh}` : kind(x)}</span></span>${st.got[id] ? '<i aria-label="ענית נכון">✓</i>' : ''}</button>`; };
+  function places() {   // the list under the search box
+    const L = find ? IL.search(find, (id) => isP(I[id]) || I[id].k === 'r' || I[id].k === 'a') : IL.TOP.filter((id) => reg === 'all' || I[id].rg === reg);
+    $('#plist').innerHTML = L.length ? L.slice(0, 80).map(row).join('') + (L.length > 80 ? `<p class="small">מוצגים 80 הבולטים מתוך ${L.length.toLocaleString('he')}. אפשר לחפש כל מקום לפי שם.</p>` : '') : '<p class="small">לא נמצא מקום בשם הזה.</p>';
+  }
   function album() {
-    const G = GROUPS.find((g) => g[0] === tab), L = Object.keys(I).filter((id) => G[2](I[id])), ppl = ['pm', 'pres', 'cos'].includes(tab); refit = null;
-    const tile = (id) => { const x = I[id], g = st.got[id], s = st.seen[id] || st.box[id];
-      if (ppl) return `<button class="tile${g || s ? '' : ' off'}" data-a="card" data-id="${id}">${g || s ? `<img class="im${g ? '' : ' s'}" src="${x.img}" alt="">` : `<span class="im">${x.num}</span>`}<span class="t">${g || s ? x.sh : '?'}</span></button>`;
-      return `<button class="tile txt${g ? '' : ' off'}" data-a="card" data-id="${esc(id)}">${g || s ? x.sh || x.n : tab === 'event' ? x.when : `${x.n.replace(/^ה(?=[א-ת]{3})/, '')[0]}…<span class="small">${tab === 'city' ? I['r:' + x.rg].sh : tab === 'cap' ? x.cap : ''}</span>`}</button>`; };
+    const G = GROUPS.find((g) => g[0] === tab), L = IL.IDS.filter((id) => G[2](I[id])), ppl = ROLES.includes(tab); refit = null; clearMap();
     const keep = $('.page .tabs') ? $('.page .tabs').scrollLeft : 0;
-    ui.innerHTML = `<div class="page"><header><h2>האלבום</h2><button class="x" data-a="home" aria-label="סגירה">✕</button></header>
-      <div class="tabs">${GROUPS.map(([k, s, f]) => { const a = Object.keys(I).filter((id) => f(I[id])); return `<button class="chip num" data-a="tab" data-t="${k}" aria-pressed="${k === tab}">${s} ${a.filter((id) => st.got[id]).length}/${a.length}</button>`; }).join('')}</div>
-      <div class="scroll"><p class="small">מה שנתת כתשובה נפתח כאן. ${ppl ? 'תמונה אפורה' : 'מסגרת מקווקוות עם שם'}: ראית, אבל עוד לא נתת כתשובה בעצמך.</p><div class="grid${ppl ? '' : ' w'}">${L.map(tile).join('')}</div></div></div>`;
-    $('.tabs').scrollLeft = keep;
+    const body = ppl ? `<p class="small">לפי הסדר שבו נכנסו לתפקיד. לחיצה פותחת את הכרטיס. ✓ = כבר ענית נכון.</p><div class="grid">${L.map((id) => { const x = I[id]; return `<button class="tile" data-a="card" data-id="${id}"><img class="im" src="${x.img}" alt="" loading="lazy"><span class="t"><b>${x.sh}${st.got[id] ? ' ✓' : ''}</b><span class="num">${x.sp}</span></span></button>`; }).join('')}</div>`
+      : tab === 'place' ? `<input id="find" type="search" placeholder="חיפוש מקום: עיר, קיבוץ, נחל, הר…" aria-label="חיפוש מקום" autocomplete="off" autocorrect="off" spellcheck="false">
+        <div class="chips" id="regs"><button class="chip" data-a="reg" data-id="all" aria-pressed="${reg === 'all'}">כל הארץ</button>${IL.IDS.filter((id) => I[id].k === 'r' && !['kinneret', 'deadsea'].includes(I[id].key)).map((id) => `<button class="chip" data-a="reg" data-id="${I[id].key}" aria-pressed="${reg === I[id].key}">${I[id].sh}</button>`).join('')}</div>
+        <button class="btn" data-a="regmap">להראות על המפה</button><div id="plist"></div>`
+      : `<div>${(tab === 'event' ? L.slice().sort((a, b) => (I[a].s < I[b].s ? -1 : 1)) : L).map(row).join('')}</div>`;
+    ui.innerHTML = `<div class="page"><header><h2>ללמוד</h2><button class="x" data-a="home" aria-label="סגירה">✕</button></header>
+      <div class="tabs">${GROUPS.map(([k, t]) => `<button class="chip" data-a="tab" data-t="${k}" aria-pressed="${k === tab}">${t}</button>`).join('')}</div><div class="scroll">${body}</div></div>`;
+    $('.tabs').scrollLeft = keep; if (tab === 'place') { places(); $('#find').value = find; }
   }
   function pop(id) {
-    const x = I[id], open = st.got[id] || st.seen[id] || st.box[id], d = document.createElement('div'); d.className = 'mask'; d.dataset.a = 'unpop';
-    const clue = x.k === 'p' ? `${ROLE[x.r]} ה־${x.num}, ${x.sp}. ${x.bio.replace(/ (נפטרה?|נרצח) .*/, '')}` : x.k === 'c' ? (x.cap ? `הבירה של ${x.cap}.` : `${I['r:' + x.rg].sh}. השם מתחיל באות ${x.n[0]}׳.`) : x.k === 'e' ? `${x.when}. ${x.d}` : `מתחיל באות ${x.n.replace(/^ה/, '')[0]}׳.`;
-    d.innerHTML = `<div class="sheet in" role="dialog"><div class="scroll">${open ? card(id, () => 0.99) + (x.k === 'p' ? `<p class="small">${x.bio}</p><p class="cred">תמונה: ${x.cr}</p>` : '') : `<div class="sec">עוד לא גילית</div><p>${clue}</p>`}</div><button class="btn" data-a="unpop">סגירה</button></div>`;
+    const x = I[id], d = document.createElement('div'); d.className = 'mask'; d.dataset.a = 'unpop';
+    const more = x.k === 'p' && x.ev.length > 2 ? `<div class="sec">מה עוד זוכרים</div><ul class="more">${x.ev.slice(2).map((e) => `<li>${e}</li>`).join('')}</ul>` : '';
+    d.innerHTML = `<div class="sheet in" role="dialog"><div class="scroll">${card(id, () => 0.99)}${more}${x.k === 'p' ? `<p class="small">${x.bio}</p><p class="cred">תמונה: ${x.cr}</p>` : x.k === 'l' ? '<p class="cred">התיאור: ויקיפדיה העברית, CC BY-SA.</p>' : ''}</div><div class="${x.xy ? 'two' : 'solo'}">${x.xy ? `<button class="btn p" data-a="show" data-id="${esc(id)}">להראות על המפה</button>` : ''}<button class="btn" data-a="unpop">סגירה</button></div></div>`;
     ui.appendChild(d);
+  }
+  // one thing, or the best known places of an area, on our map
+  function onMap(id) {
+    clearMap(); gRoad.style.display = jeep.style.display = 'none'; let b, sheet;
+    if (id) {
+      const x = I[id], near = IL.TOP.filter((q) => q !== id).slice(0, 60); near.reverse().forEach((q) => dot(I[q].xy, I[q].n));
+      if (x.k === 'a' || x.k === 'r') light(id); dot(x.xy, x.k === 'p' ? `${x.last}: ${x.ln}` : x.sh || x.n, 'me'); const c = x.xy; b = x.k === 'a' || x.k === 'r' ? boxOf(id) : [c[0] - 75, c[1] - 75, c[0] + 75, c[1] + 75]; sheet = card(id, () => 0.99);
+    } else {
+      const L = IL.TOP.filter((q) => reg === 'all' || I[q].rg === reg).slice(0, 45); if (reg !== 'all') light('r:' + reg); L.slice().reverse().forEach((q) => dot(I[q].xy, I[q].n));
+      b = reg === 'all' ? ISRAEL : boxOf('r:' + reg); sheet = `<div class="sec">${reg === 'all' ? 'המקומות הבולטים בארץ' : I['r:' + reg].n}</div>${reg === 'all' ? '<p class="small">לתקריב ולכל השכבות: המפה המלאה במסך הבית.</p>' : `<p>${I['r:' + reg].d}</p>`}`;
+    }
+    ui.innerHTML = `<div class="top" data-top><button class="x" data-a="album" aria-label="חזרה">✕</button></div><div class="grow"></div><div class="sheet in" data-bot style="max-height:45%"><div class="scroll">${sheet}</div><button class="btn p" data-a="album">חזרה ללימוד</button></div>`;
+    refit = () => go(aim(b, 26), 0).then(tidy); go(aim(b, 26), 450).then((k) => k && tidy());
   }
   function how() {
     refit = null; const sw = (k, t, d) => `<button class="btn" style="display:flex;justify-content:space-between;gap:12px;text-align:start" data-a="set" data-k="${k}" aria-pressed="${!!st[k]}"><span>${t}<br><span class="small" style="font-weight:400">${d}</span></span><b>${st[k] ? 'פועל' : 'כבוי'}</b></button>`;
     const by = [...new Set(Object.values(I).filter((x) => x.k === 'p').map((x) => `${x.n}: ${x.cr}`))];
     ui.innerHTML = `<div class="page"><header><h2>הסבר והגדרות</h2><button class="x" data-a="home" aria-label="סגירה">✕</button></header><div class="scroll prose">
-      <ol><li>לכל שאלה יש כמה תשובות נכונות. כותבים אחת.</li><li>תשובה שכולם מכירים שווה 10 נקודות. הכי פחות מוכרת שווה 100.</li><li>כל נקודה מקדמת את הג׳יפ מהחרמון לכיוון אילת. 700 נקודות מגיעות עד הסוף.</li><li>טעית? נסה שוב כל עוד השעון רץ. אין עונש.</li><li>תשובה שכבר נתת שלוש פעמים יורדת דרגה, כדי שתגלה חדשות.</li><li>בסוף הסיבוב שלוש שאלות על מה שראית. מה שלא זכרת יחזור.</li></ol>
+      <ol><li>יש שאלות עם תשובה אחת, כמו ״מי היה שר הביטחון בזמן מלחמת ששת הימים?״. ככל שהשאלה קשה יותר, היא שווה יותר. כל ניסיון שגוי מוריד 10 נקודות.</li><li>יש שאלות פתוחות, כמו ״מקום בצפון הארץ״. כל תשובה נכונה מתקבלת, ותשובה פחות מוכרת שווה יותר.</li><li>אפשר לענות על כל יישוב, נחל, הר ואתר בארץ: ${D.nPlaces.toLocaleString('he')} מקומות.</li><li>כל נקודה מקדמת את הג׳יפ מהחרמון לכיוון אילת. 700 נקודות מגיעות עד הסוף.</li><li>בסוף הסיבוב שלוש שאלות על מה שראית. מה שלא זכרת חוזר בסיבובים הבאים.</li></ol>
       ${sw('clock', 'שעון', '25 שניות לכל שאלה')}${sw('snd', 'צליל ורטט', 'באייפון יש צליל בלבד')}
-      <p class="small">הנדירות נקבעת לפי כמה אנשים קוראים את הערך בוויקיפדיה העברית. זו הערכה, לא סקר. הנתונים נכונים ל־${D.asOf}. ההתקדמות נשמרת רק בטלפון הזה.</p>
-      <details><summary>מקורות וקרדיטים לתמונות</summary><p class="cred">גבולות: Natural Earth. מיקומי ערים: GeoNames. צפיות: Wikimedia. התמונות מוויקישיתוף, הוקטנו ונחתכו.<br>${by.map(esc).join('<br>')}</p></details></div></div>`;
+      <p class="small">הקושי והנדירות נקבעים לפי כמה קוראים וכותבים על הנושא בוויקיפדיה, ובמקומות גם לפי גודל היישוב. זו הערכה, לא סקר. רשימות האישים נכונות ל־${D.asOf}. ההתקדמות נשמרת רק בטלפון הזה.</p>
+      <details><summary>מקורות וקרדיטים לתמונות</summary><p class="cred">גבולות: Natural Earth. מיקומי ערים: GeoNames. צפיות: Wikimedia. רשימת המקומות: Wikidata. תיאורי המקומות: ויקיפדיה העברית, CC BY-SA 4.0. התמונות מוויקישיתוף, הוקטנו ונחתכו.<br>${by.map(esc).join('<br>')}</p></details></div></div>`;
   }
 
   /* ---------- taps ---------- */
   ui.addEventListener('submit', (e) => { e.preventDefault(); const i = $('#inp'); if (i) submit(i.value); });
-  ui.addEventListener('input', () => { const c = $('#sub .chips'); if (c) { $('#sub').innerHTML = '<div class="rowb"><div class="msg" id="msg" aria-live="polite"></div><button type="button" class="link" data-a="hint">רמז</button></div>'; } });
+  ui.addEventListener('input', (e) => { if (e.target.id === 'find') { find = e.target.value.trim(); places(); return; } const c = $('#sub .chips'); if (c) { $('#sub').innerHTML = '<div class="rowb"><div class="msg" id="msg" aria-live="polite"></div><button type="button" class="link" data-a="hint">רמז</button></div>'; } });
   ui.addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
     if (Date.now() - shownAt < 350 && ['next', 'cnext', 'free', 'home', 'cans', 'opt'].includes(a)) return;   // the second half of a double tap
@@ -312,12 +340,14 @@
     else if (a === 'next') { if (R.i >= Q) closingStart(); else ask(); }
     else if (a === 'cans') closingAnswer(b.dataset.id); else if (a === 'cnext') { R.qi++; if (R.qi < R.q.length) closingAsk(); else end(); }
     else if (a === 'album') album(); else if (a === 'tab') { tab = b.dataset.t; album(); } else if (a === 'card') pop(b.dataset.id);
+    else if (a === 'show') onMap(b.dataset.id); else if (a === 'regmap') onMap(null);
+    else if (a === 'reg') { reg = b.dataset.id; find = ''; $('#find').value = ''; $('#regs').querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', c === b)); places(); }
     else if (a === 'how') how(); else if (a === 'set') { st[b.dataset.k] = st[b.dataset.k] ? 0 : 1; save(); const y = $('.scroll').scrollTop; how(); $('.scroll').scrollTop = y; }
     else if (a === 'atlas') location.href = 'atlas.html';
   });
   function quit() {
     stopClock(); const d = document.createElement('div'); d.className = 'mask';
-    d.innerHTML = `<div class="sheet in" role="dialog"><div class="sec">לצאת מהסיבוב?</div><p>${R.mode === 'daily' ? 'האתגר היומי יישמר, ותוכל להמשיך מהשאלה הזאת.' : 'הנקודות של הסיבוב לא יישמרו. מה שגילית נשאר באלבום.'}</p><div class="two"><button class="btn p" data-a="stay">להישאר</button><button class="btn" data-a="home">לצאת</button></div></div>`; ui.appendChild(d);
+    d.innerHTML = `<div class="sheet in" role="dialog"><div class="sec">לצאת מהסיבוב?</div><p>${R.mode === 'daily' ? 'האתגר היומי יישמר, ותוכל להמשיך מהשאלה הזאת.' : 'הנקודות של הסיבוב לא יישמרו. מה שטעית בו יחזור בסיבובים הבאים.'}</p><div class="two"><button class="btn p" data-a="stay">להישאר</button><button class="btn" data-a="home">לצאת</button></div></div>`; ui.appendChild(d);
   }
   window.ILAPP = { get st() { return st; }, get R() { return R; }, go: startRound, home };   // for checks from the console
   fit(); home(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => refit && refit());

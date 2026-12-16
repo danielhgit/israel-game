@@ -3,7 +3,7 @@
   --bg:#e8ede9; --card:#f7f9f6; --ink:#1b2824; --muted:#56665f; --line:#c3cec7;
   --sea:#b7d1da; --sea-ink:#3d6c7d; --land:#dedcd2; --nb:#b4b2a6; --border:#26352f; --gap:#f7f9f6;
   --accent:#1d4ea6; --onaccent:#fff; --good:#1f7a41; --bad:#b93422; --jeep:#e2572b; --halo:rgba(247,249,246,.94);
-  --pm:#1d4ea6; --pres:#7a45ad; --cos:#4f7420; --geo:#2b7486; --ev:#a3512a;
+  --pm:#1d4ea6; --pres:#7a45ad; --cos:#4f7420; --def:#a3512a; --geo:#2b7486; --ev:#a3512a;
   --t10:#6b7a73; --t20:#6b7a73; --t30:#2b7486; --t60:#7a45ad; --t85:#b3481f; --t100:#97700a;
   --rs:44%; --rl:73%;
   --fd:"Frank Ruhl Libre","David",Georgia,serif; --fb:"Assistant","Segoe UI",Arial,sans-serif;
@@ -13,7 +13,7 @@
   --bg:#121916; --card:#1a2420; --ink:#e2ebe6; --muted:#9fb0a8; --line:#33433c;
   --sea:#1b3540; --sea-ink:#7fb0c1; --land:#252b28; --nb:#3d4541; --border:#c5d4cd; --gap:#121916;
   --accent:#2f66c9; --good:#5fc882; --bad:#ff8a74; --jeep:#ff7a4a; --halo:rgba(18,25,22,.9);
-  --pm:#8fb4ff; --pres:#c9a6f2; --cos:#a9cc6c; --geo:#7fc3d6; --ev:#f0a37c;
+  --pm:#8fb4ff; --pres:#c9a6f2; --cos:#a9cc6c; --def:#f0a37c; --geo:#7fc3d6; --ev:#f0a37c;
   --t10:#a3b2ab; --t20:#a3b2ab; --t30:#7fc3d6; --t60:#c9a6f2; --t85:#ff9d75; --t100:#e6c25a;
   --rs:32%; --rl:33%; color-scheme:dark;
 }}
@@ -91,7 +91,8 @@ h1,h2,h3,p{margin:0}
 .sign{margin:2px 12px 0;background:#1d4ea6;color:#fff;border-radius:14px;padding:5px;box-shadow:0 3px 10px rgba(10,25,20,.28)}
 .sign>div{border:2px solid #fff;border-radius:10px;padding:10px 14px 12px;text-align:center}
 .sign h2{font:700 21px/1.25 var(--fb);text-wrap:balance}
-.sign .gold{display:inline-block;background:#f3c842;color:#2a2205;border-radius:6px;font-weight:700;font-size:13px;padding:1px 8px;margin-bottom:5px}
+.sign .sub{font-weight:700;font-size:18px;line-height:1.3;margin-top:6px;text-wrap:balance}
+.sign .worth{display:inline-block;font-weight:600;font-size:13.5px;margin-top:6px;opacity:.92}
 .clock{display:flex;align-items:center;gap:10px;margin:8px 14px 0;background:var(--card);border-radius:999px;padding:4px 12px}
 .clock .bar{flex:1;height:8px;border-radius:8px;background:var(--line);overflow:hidden}
 .clock .bar i{display:block;height:100%;width:100%;background:var(--accent);border-radius:8px;transform-origin:right}
@@ -159,3 +160,20 @@ details summary{font-weight:700;padding:8px 0;min-height:40px;cursor:pointer}
 .cred{font-size:12.5px;color:var(--muted);line-height:1.5}
 @media (max-height:620px){.hero h1{font-size:34px}.sign h2{font-size:19px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* the four in office, and the study screen */
+.cast{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.cast div{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;font-size:12.5px;line-height:1.2}
+.cast img{width:100%;max-width:74px;aspect-ratio:5/6;object-fit:cover;object-position:50% 20%;border-radius:10px;background:var(--line)}
+.cast b{font-size:14px}.cast span{color:var(--kc);font-weight:700}
+.low .btn{background:none;border-color:transparent;color:var(--accent);min-height:44px;padding:8px 4px;font-size:15px}
+@media (prefers-color-scheme:dark){.low .btn{color:var(--pm)}}
+.line{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);background:none;padding:11px 2px;min-height:52px}
+.line span{display:block}.line b{font-size:17px;line-height:1.3}.line i{font-style:normal;font-weight:700;color:var(--good)}
+.tile .t{display:block;text-align:center;padding:6px 3px 8px}.tile .t b{display:block;font-size:14px}.tile .t .num{display:block;font-weight:600;font-size:11.5px;color:var(--muted);margin-top:2px}
+#find{width:100%;border:2px solid var(--line);border-radius:14px;background:var(--card);padding:10px 14px;font-size:17px;height:50px;flex:none;-webkit-appearance:none;appearance:none}
+#find:focus{outline:0;border-color:var(--accent)}
+#regs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-14px;padding-inline:14px;flex:none}#regs::-webkit-scrollbar{display:none}#regs .chip{flex:none}
+.more{margin:0;padding-inline-start:20px;line-height:1.5}
+.cast .now img{outline:3px solid var(--kc);outline-offset:1px}
+.solo{display:grid}
