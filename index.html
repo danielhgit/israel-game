@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>מהחרמון לאילת</title>
-<meta name="description" content="משחק ידע על ישראל: ככל שהתשובה נדירה יותר, מגיעים דרומה יותר.">
-<meta name="theme-color" content="#0e2029">
+<meta name="description" content="לומדים את מפת ישראל ואת האנשים שהובילו אותה, מעט בכל פעם.">
+<meta name="theme-color" content="#1d1147">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="לאילת">
@@ -14,19 +14,20 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="fonts.css?v=c75970157d">
-<link rel="stylesheet" href="app.css?v=c75970157d">
+<link rel="stylesheet" href="fonts.css?v=870f7874d3">
+<link rel="stylesheet" href="app.css?v=870f7874d3">
 </head>
 <body>
 <div id="app">
-  <canvas id="map" role="img" aria-label="מפה תלת־ממדית של ישראל"></canvas>
+  <svg id="map" role="img" aria-label="מפת ישראל"></svg>
   <div id="tags"></div>
-  <div id="ui"><div class="boot"><h1 class="title"><span>מהחרמון</span><span>לאילת</span></h1><p class="wait">טוענים את הארץ…</p></div></div>
+  <div id="ui"></div>
 </div>
-<script src="three-lite.js?v=c75970157d"></script>
-<script src="data.js?v=c75970157d"></script>
-<script src="engine.js?v=c75970157d"></script>
-<script src="world.js?v=c75970157d"></script>
-<script src="app.js?v=c75970157d"></script>
+<script src="data.js?v=870f7874d3"></script>
+<script src="engine.js?v=870f7874d3"></script>
+<script src="course.js?v=870f7874d3"></script>
+<script src="hooks.js?v=870f7874d3"></script>
+<script src="map.js?v=870f7874d3"></script>
+<script src="app.js?v=870f7874d3"></script>
 </body>
 </html>

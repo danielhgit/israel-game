@@ -1,377 +1,163 @@
-// Screens and clock. The rules are in engine.js, the land in world.js.
+// Screens of the course. What is taught and when: course.js. The map: map.js. Spelling: engine.js.
 (function () {
   'use strict';
-  const { D, I, CAT, Q, TNAME } = IL;
-  const $ = (s, el = document) => el.querySelector(s), ui = $('#ui'), app = $('#app');
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-  const calm = matchMedia('(prefers-reduced-motion: reduce)'), READ = 3, CLOCK = 25;
+  const { D, I, UNITS, TRACKS } = IL, $ = (s, el = document) => el.querySelector(s), ui = $('#ui'), app = $('#app');
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), nb = (s) => String(s).replace(/–/g, '\u2060–\u2060');
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   /* ---------- saved on this phone only ---------- */
-  const KEY = 'ilgame-v1'; let st = IL.blank();
-  try { st = Object.assign(IL.blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (_) { /* private mode: play without saving */ }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) { /* same */ } };
-  IL.migrate(st, today()); save();
+  const KEY = 'ilearn-v1'; let st = IL.blankCourse(); try { st = Object.assign(IL.blankCourse(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (_) { /* private mode */ }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) { /* same */ } }; if (st.now && !UNITS[st.now.u]) st.now = null;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   /* ---------- sound and touch ---------- */
-  let ac = null;
-  function audio() { if (!st.snd) return null; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; } catch (_) { return null; } }
-  function pluck(f, at = 0, len = 0.5, g = 0.12, type = 'triangle') {
-    const a = audio(); if (!a) return; const t = a.currentTime + at, v = a.createGain(), lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(f * 7, t); lp.frequency.exponentialRampToValueAtTime(f * 1.5, t + len);
-    v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(g, t + 0.008); v.gain.exponentialRampToValueAtTime(0.0001, t + len); lp.connect(v).connect(a.destination);
-    [[f, 1], [f * 2.004, 0.35]].forEach(([q, k]) => { const o = a.createOscillator(), m = a.createGain(); o.type = type; o.frequency.value = q; m.gain.value = k; o.connect(m).connect(lp); o.start(t); o.stop(t + len); });
-  }
-  function hiss(len = 0.5, f0 = 300, f1 = 1200, g = 0.05, at = 0) {
-    const a = audio(); if (!a) return; const n = a.sampleRate * len, b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; const s = a.createBufferSource(), p = a.createBiquadFilter(), v = a.createGain(), t = a.currentTime + at; s.buffer = b; p.type = 'bandpass'; p.Q.value = 0.8;
-    p.frequency.setValueAtTime(f0, t); p.frequency.exponentialRampToValueAtTime(f1, t + len); v.gain.setValueAtTime(0.0001, t); v.gain.linearRampToValueAtTime(g, t + len * 0.3); v.gain.linearRampToValueAtTime(0.0001, t + len); s.connect(p).connect(v).connect(a.destination); s.start(t);
-  }
-  const SCALE = [293.7, 349.2, 392, 440, 523.3, 587.3, 698.5, 784];   // d f g a c d: the notes of the whole game
-  const S = {
-    tap: () => pluck(587.3, 0, 0.09, 0.04), good: (p) => { const n = p >= 100 ? 6 : p >= 80 ? 5 : p >= 60 ? 4 : 3; for (let i = 0; i < n; i++) pluck(SCALE[i + (p >= 80 ? 2 : 0)], i * 0.075, i === n - 1 ? 0.9 : 0.4, 0.12); hiss(0.9, 160, 420, 0.05, 0.25); },
-    bad: () => { pluck(146.8, 0, 0.4, 0.16); pluck(138.6, 0.1, 0.5, 0.12); }, no: () => pluck(155.6, 0, 0.18, 0.1), tick: () => pluck(880, 0, 0.06, 0.035), pin: () => { pluck(392, 0, 0.12, 0.09); hiss(0.18, 900, 300, 0.03); }, fly: () => hiss(0.55, 250, 900, 0.035), card: () => { hiss(0.22, 1400, 500, 0.03); pluck(440, 0.05, 0.3, 0.06); },
-    end: (f) => { const c = f >= 1 ? [0, 2, 3, 5, 7] : [0, 2, 3, 5]; c.forEach((i, k) => pluck(SCALE[i], k * 0.12, 1.4, 0.12)); if (f >= 1) c.forEach((i) => pluck(SCALE[i], 0.75, 2, 0.08)); }, go: () => { pluck(293.7, 0, 0.4, 0.12); pluck(440, 0.09, 0.4, 0.12); pluck(587.3, 0.18, 0.8, 0.12); hiss(1.1, 90, 260, 0.09, 0.1); },
-  };
-  const buzz = (p) => { if (st.snd && navigator.vibrate) navigator.vibrate(p); };
+  let ac = null; const audio = () => { if (!st.snd) return null; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; } catch (_) { return null; } };
+  function note(f, at = 0, len = 0.25, g = 0.1, type = 'triangle') { const a = audio(); if (!a) return; const t = a.currentTime + at, o = a.createOscillator(), v = a.createGain(); o.type = type; o.frequency.value = f; v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(g, t + 0.01); v.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(v).connect(a.destination); o.start(t); o.stop(t + len); }
+  const S = { tap: () => note(520, 0, 0.07, 0.05), card: () => { note(392, 0, 0.12, 0.06); note(587, 0.06, 0.18, 0.06); }, good: () => { note(659, 0, 0.14); note(988, 0.08, 0.32); }, bad: () => { note(220, 0, 0.2, 0.1); note(185, 0.12, 0.3, 0.1); }, win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => note(f, i * 0.1, 0.5, 0.1)) }, buzz = (p) => { if (st.snd && navigator.vibrate) navigator.vibrate(p); };
 
-  /* ---------- the land ---------- */
-  const M = D.map; let W = null;
-  const size = () => [app.clientWidth || 375, app.clientHeight || 700];
-  // where the picture is free of panels, in px from the top
-  function free() { const [, h] = size(), a = $('[data-top]', ui), b = $('[data-bot]', ui), r0 = app.getBoundingClientRect().top, t = a ? a.getBoundingClientRect().bottom - r0 : 0, u = b ? h - b.offsetHeight : h; return u - t > 90 ? [t, u] : [0, h]; }
-  const ISRAEL = [40, 0, 420, 1005], join = (a, b) => (!a ? b : !b ? a : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
-  const regs = (id) => { const x = I[id]; return M.reg.filter((r) => (x.k === 'a' ? r.a === x.key : r.id === x.key)); };
-  const light = (ids, color) => W.light(ids.flatMap(regs).map((r) => ({ d: r.d, clip: r.c === 'i' ? M.isr : r.c === 'w' ? M.wb : r.c === 'u' ? M.out : '' })), color || 0xffc02e);
-  const boxOf = (id) => { const x = I[id]; if (x.k === 'a' || x.k === 'r') { const b = regs(id).map((r) => r.bb); return [Math.min(...b.map((q) => q[0])), Math.min(...b.map((q) => q[1])), Math.max(...b.map((q) => q[2])), Math.max(...b.map((q) => q[3]))]; } return x.xy ? [x.xy[0] - 4, x.xy[1] - 4, x.xy[0] + 4, x.xy[1] + 4] : null; };
-  const wide = (id, r = 60) => { const [x, y] = I[id].xy; return [x - r, y - r, x + r, y + r]; };
-  const near = (id, n = 6) => { const p = I[id].xy; return IL.WHERE.filter((c) => c.lv < 2 && c.m[0] !== id).map((c) => c.m[0]).filter((q) => IL.kmXY(I[q].xy, p) < 75).sort((a, b) => IL.kmXY(I[a].xy, p) - IL.kmXY(I[b].xy, p)).slice(0, n); };   // something to hold on to around a place
-  // a town stands wherever the player already knows the way
-  const known = (id) => { const q = st.rep['w:' + id]; return !!(st.got[id] || (q && q.b > 0)); }, TOWNS = IL.WHERE.map((c) => ({ id: c.m[0], xy: I[c.m[0]].xy })), litN = () => TOWNS.filter((t) => known(t.id)).length;
-  const topH = () => { const a = $('[data-top]', ui); return a ? a.getBoundingClientRect().bottom - app.getBoundingClientRect().top : 0; };   // how far down the words reach, even when the keyboard leaves no room
-  let refit = null, view = null;
-  // look at something now, and again whenever the panels or the keyboard change size
-  function look(f, ms = 600, jTo) { view = f; app.style.setProperty('--top', topH() + 'px'); refit = () => { const t = topH(); app.style.setProperty('--top', t + 'px'); W.ceil = t; W.steer(view()); }; W.ceil = topH(); return W.go(f(), ms, jTo); }
-  const show = (box, o, ms, jTo) => look(() => W.aim(box, o), ms, jTo);
-  const drive = (f = W.jf) => () => { const p = IL.along(f), [t, b] = free(), [, h] = size(), d = 190, un = 2 * d * 0.3057 / h; return { x: p.x + Math.max(-9, Math.min(9, (200 - p.x) * 0.12)), y: p.y + ((h / 2 - (t + b) / 2) * un) / 0.5 + 4, d, tilt: 58 }; };   // behind the wheel: low over the road
-  function clearMap() { W.clearTags(); W.light([]); W.arc(null); }
-  const road = (on) => W.jeep(on, 1), hourOf = (s) => Math.min(1, 0.06 + 0.94 * Math.min(1, s / 700));
-
-  /* ---------- keyboard: keep everything inside the part of the screen that is really visible ---------- */
-  const vv = window.visualViewport; let fullH = 0;
-  function fit() {
-    if (vv) { const inField = document.activeElement && document.activeElement.tagName === 'INPUT'; if (!inField) fullH = Math.max(vv.height, window.innerHeight); app.style.height = vv.height + 'px'; app.style.transform = vv.offsetTop > 1 ? `translateY(${vv.offsetTop}px)` : ''; app.classList.toggle('kb', inField && fullH - vv.height > 120); }
-    if (W) W.resize(); if (refit) refit();
-  }
-  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); } window.addEventListener('resize', fit);
+  /* ---------- the map ---------- */
+  const free = () => { const h = app.clientHeight, a = $('[data-top]', ui), b = $('.mask .sheet', ui) || $('[data-bot]', ui), r0 = app.getBoundingClientRect().top, t = a ? a.getBoundingClientRect().bottom - r0 : 0, u = b ? h - b.offsetHeight : h; return u - t > 110 ? [t, u] : [0, h]; };
+  const W = createMap($('#map'), $('#tags'), D.map, { free, still: () => calm.matches }), ISRAEL = [40, 0, 420, 1010], vv = window.visualViewport; let fullH = 0;
+  function fit() { if (vv) { const f = document.activeElement && document.activeElement.tagName === 'INPUT'; if (!f) fullH = Math.max(vv.height, innerHeight); app.style.height = vv.height + 'px'; app.style.transform = vv.offsetTop > 1 ? `translateY(${vv.offsetTop}px)` : ''; app.classList.toggle('kb', f && fullH - vv.height > 120); } W.resize(); }
+  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); } addEventListener('resize', fit);
+  const isArea = (id) => id[0] === 'a' || id[0] === 'r', nameOf = (id) => I[id].sh || I[id].n, SKEL = UNITS.map1.items;
+  const FIRST = { 'c:חיפה': 'על החוף הצפוני, ממערב לכנרת.', 'c:תל אביב': 'באמצע קו החוף.', 'c:ירושלים': 'בהרים, מדרום־מזרח לתל אביב.', 'c:באר שבע': 'בצפון הנגב, מדרום לתל אביב.', 'c:אילת': 'הקצה הדרומי של הארץ, על הים האדום.', 'l:+החרמון': 'הקצה הצפוני של הארץ.', 'r:kinneret': 'בצפון־מזרח, מדרום לחרמון.', 'r:deadsea': 'על הגבול המזרחי, ממזרח לירושלים.' };   // the first lesson leans only on what it teaches itself
+  const rel = (id, uid) => FIRST[id] || IL.where(id, uid || (st.now && app.className.includes('lesson') ? st.now.u : ''));
+  const boxOf = (id) => (isArea(id) ? W.box(id) : [I[id].xy[0], I[id].xy[1], I[id].xy[0], I[id].xy[1]]), wrap = (ids, m = 14) => { const B = ids.map(boxOf); return [Math.min(...B.map((b) => b[0])) - m, Math.min(...B.map((b) => b[1])) - m, Math.max(...B.map((b) => b[2])) + m, Math.max(...B.map((b) => b[3])) + m]; };
+  const unitBox = (u) => (u.id === 'map1' || u.id === 'map3' ? ISRAEL : wrap(u.items, 22));
+  // a region fills with colour as its places are learned
+  const CORE = new Set(IL.WHERE.filter((c) => c.lv < 2).map((c) => c.m[0]));   // the extra steps are a bonus
+  const PLACES = Object.values(UNITS).filter((u) => u.track === 'map').flatMap((u) => u.items), share = (r) => { const L = PLACES.filter((id) => !isArea(id) && I[id].rg === r.id), k = L.filter((id) => IL.learned(st, id)).length, base = L.filter((id) => (CORE.has(id))).length || L.length; return L.length ? Math.min(1, k / base) : IL.learned(st, 'a:' + r.a) ? 1 : 0; };
+  const colour = (only) => W.tiles((r) => (only ? (only(r) ? 0.85 : 0.12) : 0.14 + 0.86 * share(r)));
+  function anchors(skip, all) { SKEL.filter((id) => !skip.includes(id) && (all || IL.learned(st, id))).forEach((id) => W.tag(I[id].xy, nameOf(id), 'old')); }   // what is already known stays on the map, small
+  const stage = (c) => { app.className = c; };
 
   /* ---------- pieces ---------- */
-  const IC = { x: 'M6 6L18 18M18 6L6 18', list: 'M4 7H20M4 12H20M4 17H14', book: 'M12 6C9 4 6 4 3 5V19C6 18 9 18 12 20C15 18 18 18 21 19V5C18 4 15 4 12 6ZM12 6V20', dots: 'M5 12H5.01M12 12H12.01M19 12H19.01', map: 'M9 4L3 6V20L9 18L15 20L21 18V4L15 6L9 4ZM9 4V18M15 6V20', back: 'M9 5L16 12L9 19' };
-  const icon = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
-  const KC = { l: () => 'geo', p: (x) => x.r, c: () => 'geo', a: () => 'geo', r: () => 'geo', e: () => 'ev' };
-  const PK = { city: 'עיר או מועצה מקומית', kib: 'קיבוץ', mosh: 'מושב', vil: 'יישוב', water: 'נחל, נהר או מעיין', nat: 'טבע', old: 'אתר עתיק', hood: 'שכונה', site: 'אתר' };
-  const tc = (p) => `var(--t${p >= 80 ? 3 : p >= 60 ? 2 : p > 0 ? 1 : 0})`, ROLES = ['pm', 'pres', 'def', 'cos'], RN = { pm: 'ראש ממשלה', pres: 'נשיא', def: 'שר ביטחון', cos: 'רמטכ״ל' };
-  const kind = (x) => (x.k === 'p' ? IL.label(x) : x.k === 'l' ? `${PK[x.pk]} · ${I['r:' + x.rg].sh}` : x.k === 'c' ? (x.cap ? `בירת ${x.cap}` : I['r:' + x.rg].sh) : x.k === 'a' ? 'חבל ארץ' : x.k === 'r' ? 'אזור במפה' : 'ציר הזמן');
-  const nb = (s) => String(s).replace(/–/g, '\u2060–\u2060');   // a range of years stays on one line
-  const face = (x, cls = '') => `<span class="ph ${cls}" style="--kc:var(--${x.r})"><img src="${x.img}" alt=""></span>`;
-  // the four people in office when it happened
-  const cast = (x, now) => `<div class="cast">${ROLES.filter((q) => x.h[q]).map((q) => { const a = x.h[q].map((id) => I[id]); return `<div class="${q === now ? 'now' : ''}" style="--kc:var(--${q})">${face(a[0])}<b>${a.map((p) => p.sh).join(' ואז ')}</b><span>${RN[q]}</span></div>`; }).join('')}</div>`;
-  // line = for a person: show this one fact, not two at random; for a place: where it is
-  function card(id, r = Math.random, line = '', slim) {
-    const x = I[id]; let body = '', y = '';
-    if (x.k === 'p') {
-      y = nb(x.sp) + (x.party.length ? ' · ' + [...new Set(x.party)].join(', ') : '');
-      const two = line ? [line] : IL.shuffle(x.ev, r).slice(0, 2).sort((a, b) => x.ev.indexOf(a) - x.ev.indexOf(b)); body = `<ul>${two.map((e) => `<li>${e}</li>`).join('')}</ul>`;
-      const also = Object.values(I).filter((q) => q.k === 'p' && q.who === x.who && q !== x); if (also.length) body += `<p>היה גם ${also.map((q) => IL.label(q)).join(', ')}.</p>`;
-    } else if (x.k === 'c') body = x.cap ? '' : `${x.d ? `<p>${x.d}</p>` : ''}<ul>${x.facts.map((e) => `<li>${e}</li>`).join('')}</ul>`;
-    else if (x.k === 'e') { y = nb(x.when); body = `<p>${x.d}</p>`; }
-    else body = x.d ? `<p>${x.d}</p>` : ''; if (line && x.k !== 'p') y = line;
-    return `<div class="card ${x.k === 'p' ? 'who' : ''}" style="--kc:var(--${KC[x.k](x)})">${x.img ? face(x, 'big') : ''}<div class="b"><div class="k">${kind(x)}</div><h3>${x.n}</h3>${y ? `<div class="y num">${y}</div>` : ''}${x.k === 'p' ? '' : body}</div>${x.k === 'p' && !slim ? `<div class="under">${body}</div>` : ''}</div>${x.k === 'e' ? cast(x) : ''}`;
-  }
-  // a number that lands in the middle of the picture
-  function burst(text, sub, cls) { const e = document.createElement('div'); e.className = 'burst ' + cls; const [t, b] = free(); e.style.top = (t + b) / 2 + 'px'; e.innerHTML = `<i></i><b class="num">${text}</b><span>${sub}</span>`; app.appendChild(e); setTimeout(() => e.remove(), calm.matches ? 900 : 1500); }
-
-  // which kind of screen this is: decides where the picture is darkened for words
-  function screen(c) { ['at-home', 'in-round', 'at-end', 'on-page'].forEach((q) => app.classList.toggle(q, q === c)); app.classList.remove('words'); }
-  const words = (on) => app.classList.toggle('words', on);   // big text over the sky
-
-  function fireworks() { const [w, h] = size(); for (let k = 0; k < 11; k++) { const e = document.createElement('div'); e.className = 'fw'; e.innerHTML = '<i></i>'; e.style.cssText = `left:${w * (0.12 + Math.random() * 0.76)}px;top:${h * (0.1 + Math.random() * 0.3)}px;animation-delay:${1.1 + k * 0.42}s;scale:${0.6 + Math.random() * 0.8};color:var(--${['sun', 'red', 'bone', 'geo'][k % 4]})`; app.appendChild(e); if (!calm.matches) setTimeout(() => hiss(0.5, 900, 140, 0.05), 1100 + k * 420); setTimeout(() => e.remove(), 7500); } }
+  const IC = { x: 'M6 6L18 18M18 6L6 18', back: 'M9 5L16 12L9 19', home: 'M4 11L12 4L20 11V20H14V14H10V20H4Z', map: 'M9 4L3 6V20L9 18L15 20L21 18V4L15 6L9 4ZM9 4V18M15 6V20', ppl: 'M9 11A3.5 3.5 0 1 0 9 4A3.5 3.5 0 0 0 9 11ZM2.5 20C2.5 16 5.5 14 9 14S15.5 16 15.5 20M16 4.5A3.3 3.3 0 0 1 16 10.8M18 14.5C20.3 15.3 21.5 17.2 21.5 20', gear: 'M12 15.5A3.5 3.5 0 1 0 12 8.5A3.5 3.5 0 0 0 12 15.5ZM12 2.5V5.5M12 18.5V21.5M2.5 12H5.5M18.5 12H21.5M5.3 5.3L7.4 7.4M16.6 16.6L18.7 18.7M5.3 18.7L7.4 16.6M16.6 7.4L18.7 5.3', ev: 'M5 3V21M5 4H18L15 8.5L18 13H5' }, icon = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
+  const BIRD = `<svg class="bird" viewBox="14 -12 162 208" aria-hidden="true"><g stroke-linejoin="round" stroke-linecap="round"><g fill="#ff9a4d"><path d="M118 66Q96 30 62 24Q74 48 96 74Z"/><path d="M122 62Q112 18 84 2Q86 34 104 68Z"/><path d="M128 60Q132 14 112 -4Q102 28 114 64Z"/><path d="M132 62Q152 22 140 0Q122 22 122 62Z"/></g><g fill="#23184f"><path d="M62 24Q72 25 81 30L78 42Q68 34 62 24Z"/><path d="M84 2Q95 8 102 18L94 30Q86 16 84 2Z"/><path d="M112 -4Q121 5 124 17L112 26Q106 10 112 -4Z"/><path d="M140 0Q146 12 144 26L132 26Q132 10 140 0Z"/></g><path d="M60 128Q58 176 104 182Q150 178 150 128Q150 92 112 90Q66 92 60 128Z" fill="#ff9a4d"/><path d="M78 138Q80 172 106 175Q132 172 132 138Q120 124 105 124Q88 124 78 138Z" fill="#ffd9b0"/><g class="wing"><path d="M140 108Q172 122 160 164Q142 164 134 142Z" fill="#23184f"/><path d="M146 122Q160 130 158 140M141 134Q154 142 154 152" stroke="#fff" stroke-width="7" fill="none"/></g><circle cx="112" cy="84" r="36" fill="#ff9a4d"/><path d="M82 84Q50 88 26 108Q56 102 86 98Z" fill="#3c2c80"/><circle cx="102" cy="78" r="12" fill="#fff"/><circle cx="99" cy="79" r="6.5" fill="#23184f"/><circle cx="97" cy="76" r="2.4" fill="#fff"/><path class="smile" d="M118 98Q110 106 98 102" stroke="#c9622a" stroke-width="3.5" fill="none"/><path d="M90 180V190M116 180V190" stroke="#3c2c80" stroke-width="6"/></g></svg>`;
+  const MC = [['#3b2f80', '#2c2266', '#6d60b8'], ['#ffb27a', '#b8652e', '#ffe0c4'], ['#e6ecf7', '#8d9bb8', '#ffffff'], ['#ffdf5c', '#d9921a', '#fff6c9']];
+  const medal = (n, cls = '') => `<svg class="medal ${cls}" viewBox="0 0 64 72" aria-label="${['עוד אין מדליה', 'מדליית ארד', 'מדליית כסף', 'מדליית זהב'][n]}"><path d="M18 2H30L36 26H24ZM46 2H34L28 26H40Z" fill="${n ? '#ff4d6d' : '#43368c'}"/><circle cx="32" cy="45" r="24" fill="${MC[n][1]}"/><circle cx="32" cy="43" r="23" fill="${MC[n][0]}"/><circle cx="32" cy="43" r="17" fill="none" stroke="${MC[n][1]}" stroke-width="2.5"/><path d="M32 30L36 38.500L45 39.600L38.500 45.700L40.200 54.500L32 50.200L23.800 54.500L25.500 45.700L19 39.600L28 38.500Z" fill="${MC[n][2]}"/></svg>`;
+  const face = (id, cls = '') => `<span class="face ${cls}" style="--c:var(--${I[id].r})"><img src="${I[id].img}" alt=""></span>`, RN = { pm: 'ראש ממשלה', pres: 'נשיא', def: 'שר ביטחון', cos: 'רמטכ״ל' };
+  const dull = /(הוא|היא|הינו|הינה) (עיר|יישוב|קיבוץ|מושב|מועצה)[^,.]{0,40}(במחוז|בצפון ישראל|בדרום ישראל)/, place1 = (x) => { if (IL.HOOK[x.n]) return IL.HOOK[x.n]; const s = (x.d || (x.facts || [])[2] || '').split(/\.\s/)[0]; return s && s.length < 150 && !dull.test(s) ? s.replace(/\.$/, '') + '.' : ''; }, onlyPlace = (id) => !isArea(id);
+  const btn = (a, t, o = '', cls = 'go') => `<button class="${cls}" data-a="${a}" ${o}><span>${t}</span></button>`;
 
   /* ---------- home ---------- */
-  let R = null;   // the round being played
-  const TOPICS = [['all', 'הכול יחד'], ['where', 'איפה במפה?'], ['pm', 'ראשי ממשלה'], ['def', 'שרי ביטחון'], ['cos', 'רמטכ״לים'], ['pres', 'נשיאים'], ['event', 'מלחמות ואירועים'], ['map', 'מקומות בארץ']];
-  const GROUPS = [['pm', 'ראשי ממשלה', (x) => x.k === 'p' && x.r === 'pm'], ['def', 'שרי ביטחון', (x) => x.k === 'p' && x.r === 'def'], ['cos', 'רמטכ״לים', (x) => x.k === 'p' && x.r === 'cos'], ['pres', 'נשיאים', (x) => x.k === 'p' && x.r === 'pres'],
-    ['event', 'אירועים', (x) => x.k === 'e'], ['place', 'מקומות', (x) => x.k === 'l' || (x.k === 'c' && !x.cap)], ['reg', 'אזורים', (x) => x.k === 'a' || x.k === 'r'], ['cap', 'בירות', (x) => x.k === 'c' && x.cap]];
-  function home(ms) {
-    stopClock(); R = null; document.activeElement && document.activeElement.blur(); clearMap(); screen('at-home');
-    const t = today(), done = st.days[t] != null, mid = !done && st.daily && st.daily.date === t && st.daily.ans.length, sk = IL.streak(st.days, t), due = IL.due(IL.POOL.all, st, t).length, n = litN();
-    ui.innerHTML = `<h1 class="title"><span>מהחרמון</span><span>לאילת</span></h1><div class="grow"></div>
-      <div class="deck" data-bot>
-        <div class="lit"><span><b class="num">${n}</b> מתוך ${TOWNS.length} מקומות כבר על המפה שלך</span><i style="--p:${Math.max(0.012, n / TOWNS.length)}"></i></div>
-        ${done ? `<button class="sign" data-a="free" data-t="all"><b>עוד סיבוב</b><span>7 שאלות חדשות</span></button><button class="text facts" data-a="daily">האתגר של היום: <b class="num">${st.days[t]}</b> נקודות</button>`
-      : `<button class="sign" data-a="daily"><b>${mid ? 'ממשיכים בדרך' : 'יוצאים לדרך'}</b><span>${mid ? `להמשיך משאלה ${Math.min(Q, st.daily.ans.length + 1)}` : 'האתגר היומי · 7 שאלות'}</span></button>`}
-        <div class="stats num facts"><span><b>${sk}</b> ${sk === 1 ? 'יום ברצף' : 'ימים ברצף'}</span><span><b>${due}</b> לחזרה היום</span><span><b>${st.best}</b> שיא</span></div>
-        <nav><button data-a="topics">${icon('list')}לפי נושא</button><button data-a="album">${icon('book')}ללמוד</button><button data-a="more">${icon('dots')}עוד</button></nav>
-      </div>`;
-    W.jf = 0.016; W.hour(0.02, ms === 0); W.clouds(true); road(true); W.towns((c) => known(c.id));
-    look(() => { const [w, h] = size(), [, b] = free(), d = 150 * Math.max(1, h / w / 2.1); return { x: 352, y: 47 + (h - b) / h * d * 0.42, d, tilt: 73 }; }, ms == null ? 1100 : ms);
+  function plan() { const due = IL.due(st, today()), open = TRACKS.filter((t) => IL.nextUnit(st, t.id)), ready = open.filter((t) => t.id !== 'ev' || TRACKS[1].units.filter((u) => st.units[u]).length >= 4), pick = (ready.length ? ready : open).slice().sort((a, b) => a.units.filter((u) => st.units[u]).length / a.units.length - b.units.filter((u) => st.units[u]).length / b.units.length)[0]; return { due, fresh: pick && IL.nextUnit(st, pick.id), did: st.days[today()] || 0 }; }
+  const streak = () => { let d = st.days[today()] ? today() : IL.addDays(today(), -1), n = 0; while (st.days[d]) { n++; d = IL.addDays(d, -1); } return n; };
+  let shownOn = ''; document.addEventListener('visibilitychange', () => { if (!document.hidden && app.className === 'home' && shownOn !== today()) home(); });   // a new day began while the app was open
+  function home() {
+    if (!st.now) { const k = Object.keys(st.hold).find((h) => UNITS[h]); if (k) { st.now = st.hold[k]; delete st.hold[k]; } } shownOn = today(); stage('home'); W.clear(); const p = plan(), now = st.now, sk = streak(), u = UNITS[now ? now.u : p.due[0] || p.fresh], gold = Object.keys(st.units).filter((k) => IL.medal(st, k) === 3).length, first = !Object.keys(st.units).length && !now;
+    const say = first ? 'היי! נתחיל בקטן: שמונה מקומות שהכול נתלה עליהם. קודם אראה לך, ורק אחר כך אשאל.' : now ? 'עצרנו באמצע. ממשיכים מאותו מקום.' : p.due.length ? `${p.due.length === 1 ? 'שיעור אחד מחכה' : p.due.length + ' שיעורים מחכים'} לחזרה. חזרה ביום אחר היא מה שמשאיר דברים בראש.` : p.fresh ? (p.did ? 'סיימת להיום את החזרות. יש כוח לעוד שיעור?' : 'אין חזרות היום. אפשר ללמוד משהו חדש.') : 'למדת הכול! כל השיעורים כבר מאחוריך.';
+    ui.innerHTML = `<header class="bar"><div class="logo">מהחרמון<br>לאילת</div><div class="chips"><span class="pill" title="ימים ברצף">${sk ? '<i class="flame"></i>' : ''}${sk === 1 ? 'יום אחד' : sk + ' ימים'} ברצף</span><span class="pill">${medal(3, 'xs')}${gold}</span></div></header>
+      <div class="talk">${BIRD}<p>${say}</p></div>
+      ${u ? `<div class="hero"><span class="kicker">${now ? 'באמצע שיעור' : p.due.length ? 'חזרה' : 'שיעור חדש'} · ${IL.track(u.track).name}</span><h1>${u.name}</h1>${u.sub ? `<p>${u.sub}</p>` : ''}${btn(now ? 'resume' : p.due.length ? 'check' : 'learn', now ? 'ממשיכים' : p.due.length ? 'חוזרים' : 'מתחילים', `data-u="${u.id}"`)}</div>` : ''}
+      <div class="tracks">${TRACKS.map((t) => { const n = t.units.filter((q) => st.units[q]).length; return `<button class="track t-${t.id}" data-a="track" data-t="${t.id}">${icon({ map: 'map', ppl: 'ppl', ev: 'ev' }[t.id])}<b>${t.name}</b><span>${n} מתוך ${t.units.length} שיעורים</span><i class="prog"><i style="width:${n / t.units.length * 100}%"></i></i></button>`; }).join('')}</div>${nav('home')}`;
   }
-  const drawer = (html, cls = '') => { const d = document.createElement('div'); d.className = 'mask'; d.dataset.a = 'unpop'; d.innerHTML = `<div class="sheet in ${cls}" role="dialog">${html}</div>`; ui.appendChild(d); S.card(); return d; };
-  const topics = () => drawer(`<h2>על מה הסיבוב?</h2><div class="pickt">${TOPICS.map(([k, s]) => `<button data-a="free" data-t="${k}" style="--kc:var(--${{ all: 'sun', where: 'geo', map: 'geo', event: 'ev' }[k] || k})">${s}</button>`).join('')}</div>`);
-  const more = () => drawer(`<h2>עוד</h2><div class="rows"><button data-a="atlas">${icon('map')}<span><b>האטלס המלא</b><span class="small">כל האזורים, הערים וציר הזמן</span></span></button><button data-a="how">${icon('list')}<span><b>איך משחקים, והגדרות</b><span class="small">ניקוד, חזרות, שעון וצליל</span></span></button></div>`);
+  const nav = (on) => `<nav>${[['home', 'home', 'בית'], ['mymap', 'map', 'המפה שלי'], ['people', 'ppl', 'האנשים'], ['set', 'gear', 'עוד']].map(([a, i, t]) => `<button data-a="${a}" ${a === on ? 'aria-current="page"' : ''}>${icon(i)}${t}</button>`).join('')}</nav>`;
 
-  /* ---------- a round ---------- */
-  function startRound(mode, topic) {
-    const t = today(); topic = topic || 'all'; screen('in-round'); W.clouds(false); clearMap();
-    if (mode === 'daily') {
-      if (st.days[t] != null && st.daily && st.daily.date === t) { R = { mode, topic, cats: st.daily.cats, ans: st.daily.ans, score: st.daily.score, shown: [], over: true }; return end(true); }
-      const old = st.daily, fits = old && old.date === t && old.cats.every((c) => CAT[c]);
-      if (fits && old.v !== 3) st.daily = { v: 3, date: t, cats: old.cats, cards: {}, ans: old.ans, score: old.score, shown: old.shown || [], missed: old.ans.filter((a) => !a.id && CAT[a.c].one).map((a) => a.c), cd: [] };   // started with an older version: carry on from the same question
-      else if (!fits) st.daily = { v: 3, date: t, ...IL.plan('all', st, t, IL.rng(IL.hash(t))), ans: [], score: 0, shown: [], missed: [], cd: [] };
-      R = { mode, topic, ...JSON.parse(JSON.stringify(st.daily)) }; R.i = R.ans.length;
-    } else R = { mode, topic, date: t, ...IL.plan(topic, st, t, Math.random), ans: [], score: 0, shown: [], missed: [], cd: [], i: 0 };
-    W.jf = Math.min(1, R.score / 700); W.hour(hourOf(R.score)); W.towns((c) => known(c.id)); S.go(); step();
+  /* ---------- a track: the path of its lessons ---------- */
+  function path(tid) {
+    stage('page'); W.clear(); const t = IL.track(tid), nx = IL.nextUnit(st, tid), due = IL.due(st, today()); let role = '';
+    ui.innerHTML = `<header class="bar"><button class="round" data-a="home" aria-label="חזרה">${icon('back')}</button><h2>${t.name}</h2><span></span></header><div class="scroll path">${t.units.map((id, i) => { const u = UNITS[id], n = IL.medal(st, id), h = u.role && u.role !== role ? (role = u.role, `<h3>${IL.RT[u.role]}</h3>`) : ''; return `${h}<button class="node ${id === nx ? 'next' : ''} ${due.includes(id) ? 'due' : ''} ${n ? '' : 'new'}" data-a="unit" data-u="${id}" style="--x:${[0, 1, 2, 1][i % 4]}">${medal(n)}<span><b>${u.role ? u.sub : u.name}</b><small>${due.includes(id) ? 'מחכה לחזרה' : id === nx ? 'הבא בתור' : n ? ['', 'ארד', 'כסף', 'זהב'][n] : `${u.items.length} דברים`}</small></span></button>`; }).join('')}</div>`; const e = $('.node.due') || $('.node.next'); if (e) e.scrollIntoView({ block: 'center' });
   }
-  const keep = () => { if (R.mode === 'daily') st.daily = { v: 3, date: R.date, cats: R.cats, cards: R.cards, ans: R.ans, score: R.score, shown: R.shown, missed: R.missed, cd: R.cd, cl: R.cl }; save(); };
-  // what comes now: a card for something new, a question, or the closing questions
-  function step() {
-    const s = Object.keys(R.cards).filter((i) => +i <= R.i).flatMap((i) => R.cards[i]).find((x) => !R.cd.includes(x));
-    if (s) return lesson(s); if (R.i >= Q) return closingStart(); ask();
-  }
-  const usedNow = () => R.ans.filter((a) => a.id && !CAT[a.c].where).map((a) => a.id);
-  const bar = (now) => `<div class="top"><button class="x" data-a="quit" aria-label="יציאה">${icon('x')}</button><div class="prog" aria-hidden="true">${R.cats.map((_, i) => `<i class="${i < R.ans.length ? (R.ans[i].p ? 'd' : 'd z') : i === now ? 'n' : ''}"></i>`).join('')}</div><div class="pts num" aria-label="נקודות">${R.score}</div></div>`;
-  let tick = 0, left = 0, pre = 0, shownAt = 0;
-  const stopClock = () => { clearInterval(tick); tick = 0; };
-  function startClock() { stopClock(); if (st.clock) { pre = READ; left = CLOCK; R.t = Date.now(); tick = setInterval(beat, 200); } }
-  const clock = () => (st.clock ? `<div class="clock" id="clk"><div class="bar"><i></i></div><b class="num">${CLOCK}</b></div>` : '');
+  const drawer = (h, cls = '') => { const d = document.createElement('div'); d.className = 'mask'; d.dataset.a = 'shut'; d.innerHTML = `<div class="sheet ${cls}" role="dialog">${h}</div>`; ui.appendChild(d); S.card(); };
+  function unit(id) { const u = UNITS[id], n = IL.medal(st, id), q = st.units[id], names = [...new Set(u.items.map((x) => nameOf(x.split('|')[0])))]; drawer(`<div class="uh">${medal(n, 'big')}<div><h2>${u.name}</h2>${u.sub ? `<p>${u.sub}</p>` : ''}</div></div><p class="names">${names.join(' · ')}</p><p class="small">${n ? `למדת את זה ב־${q.n === 1 ? 'יום אחד' : q.n + ' ימים שונים'}. החזרה הבאה: ${when(q.next)}.` : 'שלושה ימים שונים של לימוד מביאים מדליית זהב.'}</p>${n ? btn('check', 'לחזור על זה', `data-u="${id}"`) + btn('learn', 'ללמוד מההתחלה', `data-u="${id}"`, 'ghost') : btn('learn', 'ללמוד', `data-u="${id}"`) + btn('check', 'אני כבר מכיר, תבחן אותי', `data-u="${id}"`, 'ghost')}`); }
+  const when = (d) => { const k = Math.round((Date.parse(d) - Date.parse(today())) / 864e5); return k <= 0 ? 'היום' : k === 1 ? 'מחר' : k === 2 ? 'מחרתיים' : k === 7 ? 'בעוד שבוע' : `בעוד ${k} ימים`; };
 
-  /* ---------- a card for something new, before it is asked ---------- */
-  function lesson(s) {
-    const c = CAT[s], place = c && c.where ? c.m[0] : null, x = !place && !c && I[s]; words(false); R.state = 'card'; R.lesson = s; shownAt = Date.now(); stopClock(); document.activeElement && document.activeElement.blur(); clearMap(); road(!place); S.card();
-    const body = place ? card(place, null, IL.rel(place)) : x ? card(s) : card(c.m[0], null, c.sub);
-    ui.innerHTML = `<div data-top>${bar(R.i)}</div><div class="grow"></div><div class="sheet in" data-bot style="max-height:${place ? 52 : 74}%"><div class="newt"><b>חדש לך</b><span>תכף תהיה על זה שאלה</span></div><div class="scroll">${body}</div><button class="sign s" data-a="gotit"><b>הבנתי</b></button></div>`;
-    if (!place) { W.towns((q) => known(q.id)); return look(drive(), 700); }
-    W.towns((q) => q.id === place); light(['r:' + I[place].rg]); near(place).reverse().forEach((q) => W.tag(I[q].xy, I[q].n)); W.tag(I[place].xy, I[place].n, 'me'); S.fly(); show(wide(place), { pad: 14, tilt: 40 }, 900);
+  /* ---------- a lesson ---------- */
+  let q = null, busy = 0;   // the question on the screen
+  const rnd = Math.random, sess = () => st.now, U = () => UNITS[st.now.u];
+  function start(uid, check) { if (st.now && st.now.n && st.now.u !== uid) st.hold[st.now.u] = st.now; const h = st.hold[uid] || (st.now && st.now.u === uid ? st.now : null); st.now = h && h.n && h.check === !!check ? h : IL.session(uid, check, rnd); delete st.hold[uid]; save(); turn(); }   // a lesson that was stopped waits, and goes on from the same place
+  const lessonBar = () => `<header class="lbar"><button class="round" data-a="quit" aria-label="יציאה">${icon('x')}</button><i class="prog big"><i style="width:${Math.max(4, IL.progress(sess()) * 100)}%"></i></i></header>`;
+  function turn() {
+    const s = IL.step(sess()), map = U().track === 'map'; q = null; busy = Date.now(); W.clear(); document.activeElement && document.activeElement.blur(); stage('lesson ' + (map ? 'on-map' : 'on-face'));
+    if (map) colour((r) => U().items.some((id) => (isArea(id) ? W.regOf(id).some((x) => x.id === r.id) : I[id].rg === r.id)));
+    if (s.t === 'card') return card(s.ids); if (s.t === 'ask') return ask(s.x); if (s.t === 'order') return order(); done();
   }
-
-  /* ---------- pointing at the map: the first tap comes closer, the next ones correct, a button decides ---------- */
-  const pinning = () => R && !R.qa && ((R.state === 'ask' && R.c.where) || (R.state === 'closing' && R.q[R.qi] && R.q[R.qi].pin));
-  const pinRow = () => `<div class="pinrow"><button type="button" class="btn" data-a="far">כל הארץ</button><button type="button" class="sign s" data-a="here" id="here" disabled><b>זה כאן</b></button></div>`;
-  function pinStart() { R.pin = null; R.close = false; road(false); W.towns(() => false); show(ISRAEL, { pad: 10, tilt: 14 }, 800); }
-  function pinPut(xy) {
-    R.pin = xy; W.clearTags(); W.tag(xy, '', 'pin'); $('#here').disabled = false; S.pin(); buzz(12); const [w] = size(), [t, u] = free(), [x, y] = W.project(...xy);
-    if (R.close && x > w * 0.2 && x < w * 0.8 && y > t + (u - t) * 0.2 && y < u - (u - t) * 0.2) return;   // well inside the view: stay still
-    R.close = true; show([xy[0] - 58, xy[1] - 58, xy[0] + 58, xy[1] + 58], { pad: 6, tilt: 30 }, 520); const m = $('#msg'); if (m && R.state === 'ask' && !m.classList.contains('bad')) m.textContent = 'אפשר ללחוץ שוב כדי לדייק.';
-  }
-  function pinFar() { R.close = false; show(ISRAEL, { pad: 10, tilt: 14 }, 520); }
-  // the answer on the map: a flight from the pin to the real place, the town that rises there, and what is around
-  function pinShow(id, ok, xy) {
-    clearMap(); road(false); light(['r:' + I[id].rg], ok ? 0x5fd08a : 0xffc02e); near(id).reverse().forEach((q) => W.tag(I[q].xy, I[q].n)); if (xy) { W.tag(xy, '', ok ? 'pin' : 'pin bad'); if (IL.kmXY(xy, I[id].xy) > 4) W.arc(xy, I[id].xy, ok ? 0x5fd08a : 0xff5b2e); } W.tag(I[id].xy, I[id].n, 'ok'); W.towns((q) => q.id === id);
-    show(join(wide(id, 42), xy ? [xy[0] - 6, xy[1] - 6, xy[0] + 6, xy[1] + 6] : null), { pad: 24, tilt: 42 }, 900);
-  }
-  const kmText = (km) => (km < 1 ? 'בול במקום' : `${Math.round(km)} ק״מ מהמקום`);
-
-  const askTop = (c, worth) => `<div class="askt" data-top>${bar(R.i)}<h2 class="${c.sub ? 'lead' : ''}">${c.t}</h2>${c.sub ? `<p class="sub">${c.sub}</p>` : ''}<span class="worth num">${worth}</span>${clock()}</div><div class="grow"></div>`;
-  function askWhere(c) {
-    document.activeElement && document.activeElement.blur();
-    ui.innerHTML = `${askTop(c, 'עד 100 נקודות, לפי הקרבה')}<div class="dock" data-bot><div class="rowb"><div class="msg" id="msg" aria-live="polite">לחץ על המקום במפה.</div><button type="button" class="link" data-a="hint">רמז</button></div>${pinRow()}</div>`; pinStart(); startClock();
-  }
-  function hintWhere() { R.hint = true; light(['r:' + I[R.c.m[0]].rg]); const b = $('#ui [data-a=hint]'); b && b.remove(); $('#msg').textContent = 'המקום באזור המסומן. עכשיו עד 40 נקודות.'; $('#msg').className = 'msg'; S.card(); }
-  function revealWhere() {
-    if (R.state !== 'ask') return; stopClock(); words(false); R.state = 'reveal'; shownAt = Date.now(); const c = R.c, id = c.m[0], s = R.pin ? IL.pin(id, R.pin, R.hint) : { p: 0, ok: false, km: null };
-    settle(c, s.ok ? id : null, s.p, !s.ok ? 'miss' : R.hint ? 'help' : 'good', s.km); const head = !R.pin ? 'נגמר הזמן' : s.ok ? (s.km <= 5 ? 'מדויק!' : 'נכון!') : s.p ? 'קרוב' : 'רחוק';
-    ui.innerHTML = `<div data-top>${bar(-1)}</div><div class="grow"></div><div class="sheet in late" data-bot style="max-height:50%"><div class="res" style="--tc:${tc(s.p)}"><b class="num">${s.p ? s.p + '+' : 0}</b><span>${head}</span>${R.pin ? `<em class="num">${kmText(s.km)}</em>` : ''}</div><div class="scroll">${s.ok ? '' : `<p class="small">עד ${IL.PIN} ק״מ נחשב נכון. זה יחזור בסוף הסיבוב.</p>`}${card(id, null, IL.rel(id))}</div><button class="sign s" data-a="next"><b>${R.i >= Q ? 'לשאלות הסיום' : 'ממשיכים'}</b></button></div>`;
-    pinShow(id, s.ok, R.pin); W.jf = Math.min(1, R.score / 700); if (s.p) burst('+' + s.p, head, s.ok ? 'ok' : ''); else W.shake();
-  }
-  const grim = (c) => /טבח|פיגוע|אסון|רצח|נרצח|מעלות|כביש החוף|נחטפו|סברה/.test(c.t + (c.sub || '') + (c.e ? I[c.e].n + I[c.e].d : ''));   // no fanfare over the dead
-  // the books, the same for every kind of question
-  function settle(c, id, p, how, km) {
-    R.ans.push({ c: c.id, id: id || null, p, ...(km == null ? {} : { km: Math.round(km) }) }); R.score += p; if (id) st.got[id] = (st.got[id] || 0) + 1;
-    if (how) { IL.learn(st, c, how, today(), R.cd.includes(IL.subj(c))); if (how === 'miss' && !R.missed.includes(c.id)) R.missed.push(c.id); }
-    st.recent = st.recent.filter((x) => x !== c.id).concat(c.id).slice(-200); R.i++; keep(); W.hour(hourOf(R.score)); if (p) { if (grim(c)) pluck(293.7, 0, 0.7, 0.09); else S.good(p); buzz(p >= 60 ? [20, 40, 40] : 20); } else { S.bad(); buzz(60); }
-  }
-
-  function ask() {
-    const c = CAT[R.cats[R.i]]; R.c = c; R.hint = null; R.pin = null; R.miss = 0; R.state = 'ask'; words(true); shownAt = Date.now(); clearMap(); S.fly(); if (c.where) return askWhere(c); road(true); W.towns((q) => known(q.id));
-    ui.innerHTML = `${askTop(c, c.one ? `שווה ${c.pt} נקודות` : 'הרבה תשובות נכונות. נדירה שווה יותר')}
-      <form class="dock" data-bot autocomplete="off"><div id="sub"><div class="rowb"><div class="msg" id="msg" aria-live="polite">${st.clock ? 'קוראים את השאלה…' : 'בלי שעון. קח את הזמן.'}</div><button type="button" class="link" data-a="hint">רמז</button></div></div>
-      <div class="ask"><input id="inp" type="text" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="התשובה שלך" aria-label="התשובה שלך"><button class="sign s"><b>נוסעים</b></button></div></form>`;
-    $('#inp').focus({ preventScroll: true }); look(drive(), 800); startClock();
-  }
-  function beat() {
-    if (R.state !== 'ask') return stopClock(); const now = Date.now(); let dt = (now - R.t) / 1000; R.t = now; if (dt > 2) dt = 0.2;   // coming back from another app does not burn the clock
-    if (pre > 0) { pre -= dt; if (pre <= 0 && $('#msg').textContent.startsWith('קוראים')) $('#msg').textContent = ''; return; }
-    const b4 = Math.ceil(left); left -= dt; const n = Math.max(0, Math.ceil(left)), k = $('#clk'); $('b', k).textContent = n; $('i', k).style.transform = `scaleX(${Math.max(0, left / CLOCK)})`; k.classList.toggle('low', n <= 5);
-    if (n < b4 && n <= 5 && n > 0) S.tick(); if (left <= 0) { if (R.c.where) revealWhere(); else reveal(null); }
-  }
-  const why = (id) => { const x = I[id]; return x.k === 'p' ? `${IL.label(x)}, ${x.sp}` : x.k === 'l' ? kind(x) : x.k === 'c' ? (x.cap ? `בירת ${x.cap}` : I['r:' + x.rg].sh) : x.k === 'e' ? x.when : kind(x); };
-  function say(t, bad = true) { const m = $('#msg'); if (!m) return; m.textContent = t; m.className = 'msg' + (bad ? ' bad' : ''); if (bad) { S.no(); buzz(30); const d = $('.dock'); d.classList.remove('nope'); void d.offsetWidth; d.classList.add('nope'); } }
-  function submit(text) {
-    if (R.state !== 'ask') return; const c = R.c, m = IL.match(c, text), x = m.id && I[m.id], i = $('#inp');
-    if (m.s === 'short') return; if (m.s === 'ok') return take(m.id, m.fix);
-    if (m.s === 'choose') { $('#sub').innerHTML = `<div class="msg" id="msg">${m.fix ? 'התכוונת לזה?' : 'למי או למה התכוונת?'}</div><div class="chips">${m.ids.slice(0, 4).map((id) => `<button type="button" class="chip" data-a="pick" data-id="${esc(id)}">${I[id].n}</button>`).join('')}</div>`; return; }
-    i.select();
-    if (c.one && m.s === 'wrong') { R.miss++; const n = IL.score(c, c.m[0], 0, false, R.miss).p; say(`לא ${x.n.replace(/\s*\(.*?\)/g, '')}. נסה שוב, עכשיו זה שווה ${n}.`); }
-    else if (m.s === 'wrong') say(x.k === 'e' || x.k === 'p' ? `${x.sh || x.n} לא מתאים כאן (${why(m.id)}). נסה אחר.` : `${x.sh || x.n} לא עונה על השאלה (${why(m.id)}). נסה אחר.`);
-    else if (m.s === 'maybe') say(`${x.sh || x.n}: מקרה גבולי, לא נספר ולא נפסל. נסה אחר.`); else if (m.s === 'first') say('צריך גם שם משפחה.');
-    else say(c.topic === 'map' ? 'לא מצאתי מקום כזה. בדוק את הכתיב או נסה אחר.' : c.topic === 'event' ? 'לא מצאתי אירוע כזה. נסה אחר.' : 'לא זיהיתי את השם. נסה שוב או אחר.');
-  }
-  function take(id, fix) {
-    if (R.state !== 'ask') return; const w = I[id].who; if (!R.c.one && usedNow().some((u) => u === id || (w && I[u].who === w))) { $('#inp') && $('#inp').select(); return say('כבר ענית את זה בסיבוב הזה. נסה אחר.'); } reveal(id, fix);
-  }
-  const optText = (id) => (!I[id] ? id.slice(2) : I[id].k === 'p' ? I[id].n : I[id].sh || I[id].n);
-  function askHint() {
-    if (R.state !== 'ask' || R.hint) return; if (R.c.where) return hintWhere(); shownAt = Date.now(); R.hint = IL.hint(R.c, st, usedNow(), Math.random); $('#inp').blur(); $('.ask').remove(); S.card();
-    $('#sub').innerHTML = `<div class="msg" id="msg">אחת מהארבע נכונה. ניסיון אחד, עד 20 נקודות.</div><div class="opts">${R.hint.opts.map((id) => `<button type="button" class="btn" data-a="opt" data-id="${esc(id)}">${optText(id)}</button>`).join('')}</div>`; look(drive(), 300);
-  }
-  function reveal(id, fix) {
-    if (R.state !== 'ask') return; stopClock(); words(false); R.state = 'reveal'; shownAt = Date.now(); const c = R.c, hinted = !!R.hint; document.activeElement && document.activeElement.blur();
-    const s = id ? IL.score(c, id, st.got[id] || 0, hinted, R.miss) : { p: 0 }, more = c.one ? c.e || null : IL.suggest(c, st, [...usedNow(), ...(id ? [id] : []), ...R.shown], Math.random) || IL.suggest(c, st, id ? [id] : [], Math.random);
-    if (more) { st.seen[more] = (st.seen[more] || 0) + 1; R.shown.unshift(more); } if (!c.one && hinted && !id) R.shown.unshift(R.hint.ok);
-    settle(c, id, s.p, c.one ? (!id ? 'miss' : hinted || R.miss ? 'help' : 'good') : null);   // a miss comes back at the end of this round, and tomorrow
-    const label = (q) => (I[q].k === 'p' ? I[q].n : I[q].sh || I[q].n), geo = IL.group(I[c.m[0]]) === 'm', second = c.one ? c.e : !id && hinted ? R.hint.ok : more, main = c.one ? c.m[0] : id;
-    const word = id ? s.name : c.one ? `התשובה: ${label(c.m[0])}` : hinted && R.hint.miss ? `לא, התשובה הייתה ${label(R.hint.ok)}` : 'נגמר הזמן', head = `<div class="res" style="--tc:${tc(s.p)}"><b class="num">${id ? s.p + '+' : 0}</b><span>${word}</span></div>`;
-    const notes = `${s.worn ? '<p class="small">ענית את זה כבר לפחות שלוש פעמים, ולכן ירדה דרגה. תשובה חדשה שווה יותר.</p>' : ''}${fix ? `<p class="small">תיקנתי כתיב: ${label(id)}</p>` : ''}`; let list = '';
-    if (!c.one) {   // a few of the best known and a few of the rare ones; all of them when there are not many
-      const by = c.m.slice().sort((a, b) => I[b].v - I[a].v), rows = by.length <= 45 ? by : by.slice(0, 20).concat(by.slice(60).filter((q) => I[q].d).filter((_, i, a) => i % Math.max(1, Math.floor(a.length / 15)) === 0).slice(0, 15));
-      list = `<details><summary>עוד תשובות נכונות (${c.m.length.toLocaleString('he')})</summary><div class="all">${rows.map((q) => `<div style="--tc:${tc(IL.points(c, q))}"><span>${label(q)}</span><span class="num">${IL.points(c, q)}</span></div>`).join('')}</div></details>`;
+  function card(ids) {
+    const id = ids[0].split('|')[0], x = I[id]; q = { card: ids }; S.card(); const foot = btn('seen', 'הבנתי');
+    if (U().track === 'map') {
+      ui.innerHTML = `<div data-top>${lessonBar()}</div><div class="grow"></div><div class="sheet" data-bot><span class="kicker">חדש</span><h2>${nameOf(id)}</h2>${isArea(id) && id[0] === 'a' ? `<p>${x.d.split(/\.\s/)[0].replace(/\.$/, '')}.</p>` : `<p class="lead">${rel(id)}</p>${place1(x) ? `<p>${place1(x)}</p>` : ''}`}${foot}</div>`;
+      const near = !FIRST[id] && [...SKEL, ...U().items].find((a) => a !== id && rel(id).includes(' ל' + I[a].n.replace(/^ה(?=כנרת|חרמון|מכתש)/, '') + ',')); if (isArea(id)) W.light(id, 'on'); anchors([id, near]); U().items.filter((o) => o !== id && sess().it.find((v) => v.id === o).lv).forEach((o) => W.tag(I[o].xy, nameOf(o), 'old'));
+      if (near && id[0] !== 'a') { W.line(I[near].xy, x.xy); W.tag(I[near].xy, I[near].n, 'near', { keep: 1 }); } W.tag(x.xy, nameOf(id), 'star', { keep: 1 }); const b = id[0] === 'a' || U().id === 'map1' ? ISRAEL : wrap(near ? [id, near] : [id], 26); W.go(b, 650, 40); return;
     }
-    ui.innerHTML = `<div data-top>${bar(-1)}</div><div class="grow"></div><div class="sheet in late" data-bot style="max-height:${geo ? 54 : 68}%">${head}<div class="scroll">${notes}${c.one && c.e ? `${card(main, null, '-', true)}<div><div class="sec">${I[c.e].n}</div><p class="small">${nb(I[c.e].when)}. ${I[c.e].d}</p></div>${cast(I[c.e], c.topic)}<ul class="more" style="--kc:var(--${c.topic})">${IL.shuffle(I[main].ev, Math.random).slice(0, 2).map((e) => `<li>${nb(e)}</li>`).join('')}</ul>` : main ? card(main) : ''}${second && !c.one ? `<div class="sec">${id ? `תשובה שלא חשבת עליה (${IL.points(c, second)} נקודות)` : 'אחת התשובות הנכונות'}</div>${card(second)}` : ''}${list}</div><button class="sign s" data-a="next"><b>${R.i >= Q ? 'לשאלות הסיום' : 'ממשיכים'}</b></button></div>`;
-    if (s.p) burst('+' + s.p, s.name, grim(c) ? 'plain' : 'ok'); else W.shake(); after(c, main, c.one ? null : second, s.p);
+    if (x.k === 'e') { ui.innerHTML = `<div data-top>${lessonBar()}</div><div class="body"><span class="kicker">חדש · ${nb(x.when)}</span><h2>${x.n}</h2><p>${x.d}</p><div class="trio">${ids.map((i) => { const [, r] = i.split('|'), a = IL.answerOf(i); return `<div style="--c:var(--${r})">${face(a)}<b>${I[a].sh}</b><small>${RN[r]}</small></div>`; }).join('')}</div></div><div class="foot" data-bot>${foot}</div>`; return; }
+    const L = IL.IDS.filter((k) => I[k].k === 'p' && I[k].r === x.r), n = L.indexOf(id), fact = IL.fact(id) || x.ev[0], here = !x.t[x.t.length - 1][1];
+    ui.innerHTML = `<div data-top>${lessonBar()}</div><div class="body">${face(id, 'xl')}<span class="kicker">חדש · ${IL.label(x)}</span><h2>${x.n}</h2><p class="lead">${nb(fact)}</p><p class="small">${n ? `אחרי ${I[L[n - 1]].sh}` : 'הראשון'}${n < L.length - 1 ? `, לפני ${I[L[n + 1]].sh}` : ''}${here ? ', מכהן היום' : ''} · ${nb(x.sp)}</p><p class="tip">רגע לפני שממשיכים: מה השם ״${x.last}״ מזכיר לך? חבר את זה לפנים.</p></div><div class="foot" data-bot>${foot}</div>`;
   }
-  // first the jeep drives what was earned, then the camera goes to where the answer belongs
-  async function after(c, id, more, p) {
-    const f = Math.min(1, R.score / 700), me = R, first = I[c.m[0]], geo = IL.group(first) === 'm', flat = geo && first.k !== 'a' && first.k !== 'r', top = flat ? c.m.slice().sort((a, z) => I[z].v - I[a].v).slice(0, 28) : [];
-    if (p && !(await look(drive(f), 1000 + p * 9, f))) return; if (R !== me || R.state !== 'reveal') return; let b = null;
-    if (flat) top.filter((q) => q !== id && q !== more).reverse().forEach((q) => W.tag(I[q].xy, I[q].n)); else if (geo) light([more, id].filter(Boolean));
-    [[more, 'new'], [id, 'me']].forEach(([q, k]) => { if (!q || !I[q].xy) return; const x = I[q], V = { buried: 'קבר', born: 'לידה', lives: 'מגורים', grew: 'ילדות' }; W.tag(x.xy, x.k === 'p' ? `${x.last} (${V[x.rel]})` : x.sh || x.n, k); b = join(b, boxOf(q)); });
-    if (flat && !first.cap && !c.m.some((q) => I[q].cap)) top.forEach((q) => { b = join(b, boxOf(q)); }); if (!b) return look(drive(f), 700);
-    const [bw, bh] = [b[2] - b[0], b[3] - b[1]]; if (Math.max(bw, bh) < 70) b = [(b[0] + b[2]) / 2 - 45, (b[1] + b[3]) / 2 - 45, (b[0] + b[2]) / 2 + 45, (b[1] + b[3]) / 2 + 45]; W.towns((q) => known(q.id)); show(b, { pad: 34, tilt: bh > 400 ? 22 : 40 }, 1000);
+  const HELP = ['', 'שאלה ראשונה, עם עזרה', 'קצת פחות עזרה', 'מהזיכרון, בלי עזרה'];
+  function ask(x) {
+    q = { ...IL.ask(x.id, x.lv, sess().u, rnd), lv: x.lv, x }; const top = (h, sub = '') => `<div class="qtop" data-top>${lessonBar()}<span class="kicker">${HELP[x.lv]}</span><h2>${h}</h2>${sub ? `<p>${sub}</p>` : ''}</div>`, names = (L) => `<div class="opts" data-bot>${L.map((id) => `<button class="opt" data-a="pick" data-id="${esc(id)}">${nameOf(id)}</button>`).join('')}</div>`, faces = (L, cls = '') => `<div class="fgrid n${L.length} ${cls}">${L.map((id) => `<button class="fopt" data-a="pick" data-id="${esc(id)}">${face(id)}${cls ? `<b>${I[id].sh}</b>` : ''}</button>`).join('')}</div>`;
+    if (U().track === 'map') {
+      const id = x.id, N = nameOf(id), box = unitBox(U()), rest = U().items.filter((o) => o !== id);
+      if (q.kind === 'name') { ui.innerHTML = top('מה המקום המסומן?') + `<div class="grow"></div>` + names(q.opts); anchors(U().items); if (isArea(id)) W.light(id, 'on'); W.tag(I[id].xy, '', 'star pulse'); return void W.go(box); }
+      ui.innerHTML = top(`איפה ${N}?`, q.kind === 'blank' ? 'לחץ על המקום במפה.' : 'לחץ על התשובה במפה.') + `<div class="grow"></div>${q.kind === 'blank' ? `<div class="foot thin" data-bot>${btn('dunno', 'לא זוכר', '', 'ghost')}</div>` : ''}`; anchors(U().items);
+      if (q.kind === 'find') q.among.forEach((o) => { if (isArea(o)) W.light(o, 'cand'); if (o[0] !== 'a') W.tag(I[o].xy, '', 'cand', { keep: 1 }); }); return void W.go(box);
+    }
+    if (q.kind === 'who') ui.innerHTML = top('מי זה?', RN[I[q.a].r]) + `<div class="body mid">${face(q.a, 'xl')}</div>` + names(q.opts); else if (q.kind === 'face') ui.innerHTML = top(`איפה ${I[q.a].n}?`, `לחץ על התמונה הנכונה.`) + `<div class="body mid">${faces(q.opts)}</div>`;
+    else if (q.kind === 'fact') ui.innerHTML = top(q.t, `איזה ${RN[I[q.a].r]} מזוהה עם זה?`) + `<div class="body mid">${faces(q.opts, 'named')}</div>`; else if (q.kind === 'role') ui.innerHTML = top(q.t) + `<div class="body mid">${faces(q.opts, 'named')}</div>`;
+    else { ui.innerHTML = top(q.t || 'מי זה?', q.t ? '' : RN[I[q.a].r]) + `<div class="body mid">${q.t ? '' : face(q.a, 'xl')}</div><form class="foot type" data-bot autocomplete="off"><div class="msg" id="msg" aria-live="polite">שם המשפחה מספיק.</div><div class="row"><input id="inp" type="text" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="השם" aria-label="השם"><button class="go s"><span>בדיקה</span></button></div><div class="row two">${btn('letter', 'אות ראשונה', 'type="button"', 'ghost')}${btn('dunno', 'לא זוכר', 'type="button"', 'ghost')}</div></form>`; $('#inp').focus({ preventScroll: true }); }
+  }
+  function pick(id) { if (!q || q.over || !q.id || Date.now() - busy < 250) return; if (q.kind === 'find' || q.kind === 'name') return result(id === q.id, id); result(id === q.a, id); }
+  // the dot nearest to the finger wins, however close the dots are
+  const nearest = (L, e, max) => { const r = $('#map').getBoundingClientRect(); return L.map((o) => { const p = W.project(...I[o].xy); return [Math.hypot(p[0] - e.clientX + r.left, p[1] - e.clientY + r.top), o]; }).filter(([d]) => d < max).sort((a, b) => a[0] - b[0]).map((z) => z[1])[0]; };
+  $('#map').addEventListener('click', (e) => {
+    if (app.className === 'mymap') { const near = $('#tags').classList.contains('live') && nearest(PLACES.filter((id) => id[0] !== 'a' && IL.learned(st, id)), e, 28); if (near) return show(near); const xy = W.at(e.clientX, e.clientY), r = D.map.reg.find((k) => !k.w && W.inside('r:' + k.id, xy)); if (r) { $('#tags').classList.add('live'); W.go(wrap(['r:' + r.id], 12), 500); const h = $('.whole'); if (h) { h.hidden = false; $('.hint') && $('.hint').remove(); } } return; }
+    if (!q || q.over || !q.id || Date.now() - busy < 250) return; const xy = W.at(e.clientX, e.clientY);
+    if (q.kind === 'blank') { q.xy = xy; const a = W.at(0, 0), b = W.at(9, 0), t = IL.tapped(q.id, xy, sess().u, IL.kmXY(a, b)); q.km = t.km; if (q.id[0] === 'a') return result(W.inside(q.id, xy), U().items.find((o) => o !== q.id && W.inside(o, xy)) || null); return result(t.ok || (isArea(q.id) && W.inside(q.id, xy)), t.ok ? null : t.other); }
+    if (q.kind === 'find') { const hit = q.among.filter(isArea).find((o) => W.inside(o, xy)) || nearest(q.among.filter((o) => o[0] !== 'a'), e, 42); if (hit) pick(hit); }
+  });
+  function submit(t) {
+    if (!q || q.kind !== 'type' || q.over) return; const c = { m: [q.a], has: new Set([q.a]), near: new Set(), maybe: [] }, m = IL.match(c, t); if (m.s === 'short') return; const k = IL.norm(t.trim().split(/\s+/).pop()), same = IL.IDS.find((id) => I[id].k === 'p' && I[id].r === I[q.a].r && I[id].who !== I[q.a].who && IL.norm(I[id].last) === k); if (same && IL.norm(I[q.a].last) !== k) return result(false, same); if (m.s === 'ok') return result(true, q.a);   // לוי is not הלוי
+    if (m.s === 'first') { $('#msg').textContent = 'צריך גם שם משפחה.'; $('#msg').className = 'msg bad'; return; } if (m.s === 'none' && !q.again) { q.again = 1; $('#msg').textContent = 'לא מכיר שם כזה. נסה שוב.'; $('#msg').className = 'msg bad'; S.bad(); return; } result(false, m.id || null);
+  }
+  // right or wrong: say it, show the full picture once more, go on
+  function result(ok, chose) {
+    q.over = 1; busy = Date.now(); document.activeElement && document.activeElement.blur(); const x = q.x, helped = q.letter && ok, lv = x.lv; if (helped) { x.lv = 2; IL.answer(sess(), x.id, true); } else IL.answer(sess(), x.id, ok); save(); ok ? S.good() : S.bad(); buzz(ok ? 18 : [40, 60, 40]);
+    const word = ok ? (lv === 3 && !helped ? ['מהזיכרון!', 'יש!', 'בדיוק!'][x.ok % 3] : 'נכון!') : 'עוד לא', a = q.a || q.id; let info = '';
+    if (U().track === 'map') {
+      W.clear(); anchors(U().items); const id = q.id; U().items.filter((o) => o !== id && (o === chose || lv === 1 ? o === chose : true) && o[0] !== 'a').forEach((o) => W.tag(I[o].xy, sess().it.find((v) => v.id === o).lv ? nameOf(o) : '', o === chose ? 'wrong' : 'old')); if (isArea(id)) W.light(id, 'right'); if (chose && !ok && isArea(chose)) { W.light(chose, 'wrong'); W.tag(I[chose].xy, nameOf(chose), 'wrong'); }
+      if (q.xy) { if (!ok) W.line(q.xy, I[id].xy, 'far'); W.tag(q.xy, '', ok ? 'pin' : 'pin off'); } W.tag(I[id].xy, nameOf(id), 'right', { keep: 1 });
+      info = ok ? (id[0] === 'a' ? '' : rel(id)) : chose ? `לחצת על ${nameOf(chose)}. ${id[0] === 'a' ? '' : nameOf(id) + ': ' + rel(id)}` : q.xy ? `${Math.round(q.km)} ק״מ מהמקום. ${id[0] === 'a' ? '' : rel(id)}` : id[0] === 'a' ? '' : rel(id); if (q.kind === 'name' && chose && !ok) info = `זה ${nameOf(id)}, לא ${nameOf(chose)}.`;
+    } else { const p = I[a]; info = `${p.n}${ok ? '' : chose && chose !== a ? `, לא ${I[chose].sh}` : ''}. ${q.kind === 'fact' || q.t ? '' : nb(IL.fact(a) || p.ev[0]) + '.'}`; if (q.kind === 'type' && q.t) $('.body').innerHTML = face(a, 'xl') + `<h2>${p.n}</h2>`; ui.querySelectorAll('[data-a=pick]').forEach((b) => { b.disabled = true; b.classList.add(b.dataset.id === a ? 'right' : b.dataset.id === chose ? 'wrong' : 'dim'); }); }
+    if (q.kind === 'name') ui.querySelectorAll('[data-a=pick]').forEach((b) => { b.disabled = true; b.classList.add(b.dataset.id === q.id ? 'right' : b.dataset.id === chose ? 'wrong' : 'dim'); });
+    const old = $('[data-bot]', ui); if (old) old.remove(); const f = document.createElement('div'); f.className = 'say ' + (ok ? 'ok' : 'no'); f.dataset.bot = ''; f.innerHTML = `<div class="rowb"><div><b>${word}</b><p>${info}${ok ? (helped ? ' נשאל עוד פעם בלי האות.' : '') : ' זה יחזור עוד רגע.'}</p></div></div><button class="go ${ok ? '' : 'red'}" data-a="next"><span>המשך</span></button>`; ui.appendChild(f); if (U().track === 'map') W.go(unitBox(U()), 450);
+  }
+  function order() {
+    const L = U().items, mix = IL.shuffle(L, rnd); q = { order: [], L }; S.card(); ui.innerHTML = `<div class="qtop" data-top>${lessonBar()}<span class="kicker">לסיום</span><h2>מי בא אחרי מי?</h2><p>לחץ עליהם לפי הסדר שבו נכנסו לתפקיד.</p></div><div class="body mid"><div class="fgrid n6 named ord">${mix.map((id) => `<button class="fopt" data-a="ord" data-id="${id}">${face(id)}<b>${I[id].sh}</b><em></em></button>`).join('')}</div></div>`;
+  }
+  function ordTap(b) { const want = q.L[q.order.length]; if (b.dataset.id !== want) { S.bad(); buzz(40); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); q.slip = (q.slip || 0) + 1; if (q.slip > 1) ui.querySelector(`[data-id="${want}"]`).classList.add('tease'); return; } q.slip = 0; b.classList.remove('tease'); b.classList.add('right'); b.disabled = true; q.order.push(want); $('em', b).textContent = q.order.length; S.good(); if (q.order.length === q.L.length) { sess().order = false; save(); const f = document.createElement('div'); f.className = 'say ok'; f.dataset.bot = ''; f.innerHTML = `<b>זה הסדר!</b><p>${q.L.map((id) => I[id].sh).join(', ')}.</p>${btn('next', 'המשך')}`; ui.appendChild(f); } }
+  function done() {
+    const s = sess(), u = U(), r = IL.finish(st, s, today()), hard = s.it.filter((x) => x.miss).sort((a, b) => b.miss - a.miss).slice(0, 4), clean = s.it.filter((x) => !x.miss).length; save(); S.win(); buzz([30, 50, 30, 50, 90]); stage('win'); W.clear(); const p = plan(), nx = p.due[0] || p.fresh;
+    ui.innerHTML = `<div class="confetti" aria-hidden="true">${Array.from({ length: u.track === 'ev' ? 0 : 34 }, (_, i) => `<i style="left:${(i * 37) % 100}%;--d:${(i * 13 % 20) / 14}s;--c:${['#5fe03a', '#ffd43b', '#ff4d6d', '#2fc6ff', '#c07bff'][i % 5]};--r:${i * 47}deg"></i>`).join('')}</div><div class="body mid">${medal(r.medal, 'huge')}<h1>${r.up ? ['', 'ארד!', 'כסף!', 'זהב!'][r.medal] : 'חזרה טובה!'}</h1><p class="lead">${u.role ? `${u.name}: ${u.sub}` : u.name}</p><div class="stats"><span><b>${s.it.length}</b>${s.it.length === 1 ? 'דבר' : 'דברים'} מהזיכרון</span><span><b>${clean}</b>בלי אף טעות</span></div>${hard.length ? `<p class="small">היו קשים: ${[...new Set(hard.map((x) => { const [e, r2] = x.id.split('|'); return r2 ? `${nameOf(e)} (${RN[r2]})` : nameOf(e); }))].join(', ')}.</p>` : ''}<p class="tip">נחזור לזה ${when(r.next)}. ${r.medal < 3 ? `עוד ${3 - r.medal === 1 ? 'יום כזה' : 'יומיים כאלה'}, וזה זהב.` : ''}</p></div><div class="foot" data-bot>${nx ? btn(p.due.length ? 'check' : 'learn', p.due.length ? 'לחזרה הבאה' : 'עוד שיעור', `data-u="${nx}"`, 'ghost') : ''}${btn('home', 'סיימתי')}</div>`;
   }
 
-  /* ---------- closing questions: first what was missed in this round, then what was waiting from other days, then what was just seen ---------- */
-  function closingStart() {
-    R.state = 'closing';
-    if (!R.cl) {
-      const L = IL.back(R.topic, st, R.missed, R.cats, today()), seen = [...new Set([...R.shown, ...usedNow()])].filter((id) => IL.canAsk(id) && !L.some((q) => q.c.m[0] === id || q.c.e === id));
-      R.cl = { q: [...L.map(({ c, from }) => ({ c: c.id, from })), ...seen.slice(0, Math.max(0, 3 - L.length)).map((s) => ({ s, from: 'seen' }))], qi: 0, qok: 0 }; keep();
-    }
-    R.q = R.cl.q.map(closingOf); R.qi = R.cl.qi; R.qok = R.cl.qok; R.qi < R.q.length ? closingAsk() : end();
+  /* ---------- my map, people, more ---------- */
+  function mymap() {
+    stage('mymap'); $('#tags').classList.remove('live'); W.clear(); colour(); const L = PLACES.filter((id) => id[0] !== 'a' && IL.learned(st, id)); ui.innerHTML = `<div data-top><header class="bar"><h2>המפה שלי</h2><span class="pill">${PLACES.filter((id) => IL.learned(st, id)).length} מתוך ${PLACES.length}</span></header><div class="find"><input id="find" type="search" placeholder="חיפוש כל מקום בארץ" aria-label="חיפוש כל מקום בארץ" autocomplete="off" spellcheck="false"><div id="hits"></div></div></div><div class="grow"></div><div data-bot><button class="ghost whole" data-a="whole" hidden>כל הארץ</button>${L.length ? '<p class="hint small">לחץ על אזור כדי להתקרב.</p>' : '<p class="tip">כאן יופיע כל מקום שתלמד, והאזור שלו ייצבע.</p>'}${nav('mymap')}</div>`;
+    L.slice().reverse().forEach((id) => W.tag(I[id].xy, nameOf(id), 'mine')); W.go(ISRAEL, 500, 16);
   }
-  function closingOf({ c: cid, s, from, re }) {
-    if (s) { const q = IL.question(s, Math.random, I[s].k === 'p' ? 'face' : ''); return { ...q, from, pin: q.map === 'pin' ? s : null }; }
-    const c = CAT[cid]; if (c.where) return { c, from, re, pin: c.m[0], ask: 'איפה במפה?', big: I[c.m[0]].n };
-    const h = IL.hint(c, st, [], Math.random); return { c, from, re, ask: c.sub ? c.t : '', big: c.sub || c.t, ans: h.ok, opts: h.opts.map((id) => ({ id, t: I[id].n })) };
-  }
-  const FROM = { again: 'טעית בזה קודם. עוד ניסיון', due: 'חזרה מסיבוב קודם', seen: 'זוכר מה ראית?' };
-  function closingAsk() {
-    const q = R.q[R.qi]; R.qa = null; R.pin = null; words(true); shownAt = Date.now(); clearMap(); road(!q.map && !q.pin); S.fly();
-    ui.innerHTML = `<div class="askt" data-top>${bar(-1)}<div class="from"><b>${FROM[q.from]}</b><span class="num">${R.qi + 1} מתוך ${R.q.length}</span></div>${q.ask ? `<p class="lead">${q.ask}</p>` : ''}${q.big ? `<h2 class="${q.big.length > 60 ? 'long' : ''}">${q.big}</h2>` : ''}</div><div class="grow">${q.img ? `<span class="ph huge" style="--kc:var(--${I[q.id].r})"><img src="${q.img}" alt=""></span>` : ''}</div>
-      <div class="dock" data-bot><div id="cq">${q.pin ? pinRow() : `<div class="opts">${q.opts.map((o) => `<button class="btn" data-a="cans" data-id="${esc(o.id)}">${o.t}</button>`).join('')}</div>`}</div><div id="cf"></div></div>`;
-    if (q.pin) return pinStart(); W.towns((c) => known(c.id)); if (q.map === 'hl') { light([q.id]); return show(join(boxOf(q.id), [100, 120, 400, 520]), { pad: 12, tilt: 24 }, 800); } look(drive(), 700);
-  }
-  function closingAnswer(ans) {
-    const q = R.q[R.qi]; if (R.qa) return; let ok, txt, next = '';
-    if (q.pin) { if (!R.pin) return; const s = IL.pin(q.pin, R.pin); ok = s.ok; txt = (ok ? 'נכון! ' : 'לא מדויק: ') + kmText(s.km) + '.'; $('#cq').innerHTML = ''; }
-    else { ok = ans === q.ans; txt = ok ? 'נכון!' : `התשובה: ${q.opts.find((o) => o.id === q.ans).t}.`; ui.querySelectorAll('[data-a=cans]').forEach((b) => { b.disabled = true; if (b.dataset.id === q.ans) b.classList.add('ok'); else if (b.dataset.id === ans) b.classList.add('no'); }); if (q.map === 'hl') { light([q.id], 0x5fd08a); W.tag(I[q.id].xy, I[q.id].sh, 'ok'); } }
-    R.qa = { ok }; if (ok) R.qok++;
-    if (q.c) {
-      if (q.from === 'due') IL.learn(st, q.c, ok ? 'good' : 'miss', today());
-      if (!ok && !q.re) { const a = { c: q.c.id, from: 'again', re: 1 }; R.cl.q.push(a); R.q.push(closingOf(a)); next = ' עוד מעט ננסה שוב.'; }   // one more try in this round
-      else if (!ok) { st.rep[q.c.id] = { b: 0, d: today() }; next = ' זה יחזור בסיבוב הבא.'; }
-    }
-    R.cl.qi = R.qi + 1; R.cl.qok = R.qok; keep(); if (ok) S.good(30); else { S.bad(); W.shake(); } buzz(ok ? 20 : 60);
-    $('#cf').innerHTML = `<div class="rowb"><div class="msg ${ok ? 'okc' : 'noc'}">${txt}${next}</div><button class="sign s" data-a="cnext"><b>${R.qi + 1 < R.q.length ? 'הבאה' : 'לסיכום'}</b></button></div>`; if (q.pin) pinShow(q.pin, ok, R.pin);
-  }
-
-  /* ---------- end of the round ---------- */
-  function end(again) {
-    R.state = 'end'; shownAt = Date.now(); clearMap(); road(true); screen('at-end'); const f = Math.min(1, R.score / 700), stop = IL.stopAt(f), nx = M.stops[M.stops.indexOf(stop) + 1], best = !again && R.score > st.best;
-    if (!again) { st.rounds++; if (best) st.best = R.score; if (R.mode === 'daily') st.days[R.date] = R.score; save(); }
-    const sk = IL.streak(st.days, today()), tm = IL.due(IL.POOL.all, st, IL.addDays(today(), 1)).length, name = f >= 1 ? 'אילת' : stop[0];
-    ui.innerHTML = `<div class="arrive" data-top><span>${f >= 1 ? 'הגעת עד הסוף' : f === 0 ? 'עוד לא יצאת לדרך' : 'הגעת עד'}</span><h2 class="${name.length > 8 ? 'long' : ''}">${name}</h2><p class="num"><b>${R.score}</b> נקודות · ${Math.round(f * M.km)} ק״מ בדרך${best ? ' <em>שיא חדש</em>' : ''}</p></div><div class="grow"></div>
-      <div class="sheet in late" data-bot style="max-height:56%"><div class="scroll">
-        <ul class="sum">${nx ? `<li>עוד ${Math.max(1, Math.ceil(nx[1] * 700 - R.score))} נקודות והיית ב${nx[0].replace(/^ה(?=חרמון)/, '')}.</li>` : ''}${R.q && R.q.length ? `<li>שאלות הסיום: ${R.qok} נכונות מתוך ${R.q.length}.</li>` : ''}${tm ? `<li>${tm === 1 ? 'דבר אחד מחכה' : `${tm} דברים מחכים`} לחזרה עד מחר.</li>` : ''}${R.mode === 'daily' ? `<li>${sk === 1 ? 'יום אחד ברצף.' : sk + ' ימים ברצף.'} אתגר חדש נפתח בחצות.</li>` : ''}</ul>
-        <div class="all">${R.ans.map((a) => `<div style="--tc:${tc(a.p)}"><span>${CAT[a.c] ? CAT[a.c].sub || CAT[a.c].t : ''}<br><b>${a.km != null ? kmText(a.km) : a.id && I[a.id] ? (I[a.id].sh && I[a.id].k !== 'p' ? I[a.id].sh : I[a.id].n) : 'בלי תשובה'}</b></span><span class="num">${a.p}</span></div>`).join('')}</div></div>
-      <div class="pinrow"><button class="btn" data-a="home">הביתה</button><button class="sign s" data-a="free" data-t="${R.topic || 'all'}"><b>עוד סיבוב</b></button></div></div>`;
-    W.hour(hourOf(R.score)); W.clouds(f < 0.8); W.towns((c) => known(c.id)); M.stops.forEach((s) => { if (s !== stop && s[1] <= f) W.tag([s[2], s[3]], s[0]); }); if (!again) S.end(f); if (!again && f >= 1) fireworks();
-    if (again) W.jf = f; const p = IL.along(f); show([p.x - 17, p.y - 9, p.x + 17, p.y + 9], { tilt: 62, pad: 0, min: 120 }, 1500, f);
-  }
-
-  /* ---------- study, help ---------- */
-  let tab = 'pm', reg = 'all', find = '';
-  const isP = (x) => x.k === 'l' || (x.k === 'c' && !x.cap);
-  const row = (id) => { const x = I[id]; if (x.k === 'e') return `<button class="line ev" data-a="card" data-id="${esc(id)}"><time>${x.s.slice(0, 4)}</time><span><b>${x.n}</b></span></button>`; return `<button class="line" data-a="card" data-id="${esc(id)}"><span><b>${x.k === 'e' ? x.n : x.sh || x.n}</b><span class="small">${x.k === 'e' ? x.when : x.k === 'l' ? kind(x) : x.k === 'c' && !x.cap ? `${PK[x.pk]} · ${I['r:' + x.rg].sh}` : kind(x)}</span></span>${st.got[id] ? '<i aria-label="ענית נכון">✓</i>' : ''}</button>`; };
-  function places() {   // the list under the search box
-    const L = find ? IL.search(find, (id) => isP(I[id]) || I[id].k === 'r' || I[id].k === 'a') : IL.TOP.filter((id) => reg === 'all' || I[id].rg === reg);
-    $('#plist').innerHTML = L.length ? L.slice(0, 80).map(row).join('') + (L.length > 80 ? `<p class="small">מוצגים 80 הבולטים מתוך ${L.length.toLocaleString('he')}. אפשר לחפש כל מקום לפי שם.</p>` : '') : '<p class="small">לא נמצא מקום בשם הזה.</p>';
-  }
-  function album() {
-    screen('on-page'); const G = GROUPS.find((g) => g[0] === tab), L = IL.IDS.filter((id) => G[2](I[id])), ppl = ROLES.includes(tab); refit = null; clearMap(); const keepX = $('.page .tabs') ? $('.page .tabs').scrollLeft : 0;
-    const body = ppl ? `<p class="small">לפי סדר הכניסה לתפקיד. ✓ = כבר ענית נכון.</p><div class="grid">${L.map((id) => { const x = I[id]; return `<button class="tile" data-a="card" data-id="${id}">${face(x)}<b>${x.sh}${st.got[id] ? ' ✓' : ''}</b><span class="num">${nb(x.sp)}</span></button>`; }).join('')}</div>`
-      : tab === 'place' ? `<input id="find" type="search" placeholder="חיפוש מקום: עיר, קיבוץ, נחל, הר…" aria-label="חיפוש מקום" autocomplete="off" autocorrect="off" spellcheck="false">
-        <div class="chips" id="regs"><button class="chip" data-a="reg" data-id="all" aria-pressed="${reg === 'all'}">כל הארץ</button>${IL.IDS.filter((id) => I[id].k === 'r' && !['kinneret', 'deadsea'].includes(I[id].key)).map((id) => `<button class="chip" data-a="reg" data-id="${I[id].key}" aria-pressed="${reg === I[id].key}">${I[id].sh}</button>`).join('')}</div>
-        <button class="sign s" data-a="regmap"><b>להראות על המפה</b></button><div id="plist"></div>`
-      : `<div>${(tab === 'event' ? L.slice().sort((a, b) => (I[a].s < I[b].s ? -1 : 1)) : L).map(row).join('')}</div>`;
-    ui.innerHTML = `<div class="page"><header><h2>ללמוד</h2><button class="x" data-a="home" aria-label="סגירה">${icon('x')}</button></header><div class="tabs">${GROUPS.map(([k, t]) => `<button data-a="tab" data-t="${k}" aria-pressed="${k === tab}">${t}</button>`).join('')}</div><div class="scroll">${body}</div></div>`; $('.tabs').scrollLeft = keepX; $('.tabs [aria-pressed=true]').scrollIntoView({ inline: 'nearest', block: 'nearest' }); if (tab === 'place') { places(); $('#find').value = find; }
-  }
-  function pop(id) {
-    const x = I[id], more2 = x.k === 'p' && x.ev.length > 2 ? `<div class="sec">מה עוד זוכרים</div><ul class="more">${x.ev.slice(2).map((e) => `<li>${e}</li>`).join('')}</ul>` : '';
-    drawer(`<div class="scroll">${card(id, () => 0.99)}${more2}${x.k === 'p' ? `<p class="small">${x.bio}</p><p class="cred">תמונה: ${x.cr}</p>` : x.k === 'l' ? '<p class="cred">התיאור: ויקיפדיה העברית, CC BY-SA.</p>' : ''}</div><div class="pinrow"><button class="btn" data-a="unpop">סגירה</button>${x.xy ? `<button class="sign s" data-a="show" data-id="${esc(id)}"><b>על המפה</b></button>` : ''}</div>`);
-  }
-  // one thing, or the best known places of an area, on our map
-  function onMap(id) {
-    clearMap(); road(false); screen('in-round'); W.clouds(false); W.hour(0.3); W.towns((c) => known(c.id)); let b, sheet;
-    if (id) {
-      const x = I[id], big = x.k === 'a' || x.k === 'r', nr = IL.TOP.filter((q) => q !== id && IL.kmXY(I[q].xy, x.xy) < (big ? 90 : 45)).slice(0, big ? 24 : 12); nr.reverse().forEach((q) => W.tag(I[q].xy, I[q].n)); if (big) light([id]);
-      W.tag(x.xy, x.k === 'p' ? `${x.last}: ${x.ln}` : x.sh || x.n, 'me'); b = big ? boxOf(id) : wide(id, 46); sheet = card(id, () => 0.99);
-    } else {
-      const L = IL.TOP.filter((q) => reg === 'all' || I[q].rg === reg).slice(0, 45); if (reg !== 'all') light(['r:' + reg]); L.slice().reverse().forEach((q) => W.tag(I[q].xy, I[q].n));
-      b = reg === 'all' ? ISRAEL : boxOf('r:' + reg); sheet = `<h2>${reg === 'all' ? 'המקומות הבולטים בארץ' : I['r:' + reg].n}</h2>${reg === 'all' ? '<p class="small">לתקריב ולכל השכבות: האטלס המלא, תחת ״עוד״ במסך הבית.</p>' : `<p>${I['r:' + reg].d}</p>`}`;
-    }
-    ui.innerHTML = `<div class="top" data-top><button class="x" data-a="album" aria-label="חזרה">${icon('x')}</button></div><div class="grow"></div><div class="sheet in" data-bot style="max-height:45%"><div class="scroll">${sheet}</div><button class="sign s" data-a="album"><b>חזרה ללימוד</b></button></div>`; S.fly(); show(b, { pad: 26, tilt: b[3] - b[1] > 400 ? 16 : 38 }, 900);
-  }
-  function how() {
-    screen('on-page'); refit = null; const sw = (k, t, d) => `<button class="sw" data-a="set" data-k="${k}" aria-pressed="${!!st[k]}"><span><b>${t}</b><span class="small">${d}</span></span><i></i></button>`, by = [...new Set(Object.values(I).filter((x) => x.k === 'p').map((x) => `${x.n}: ${x.cr}`))];
-    ui.innerHTML = `<div class="page"><header><h2>איך משחקים</h2><button class="x" data-a="home" aria-label="סגירה">${icon('x')}</button></header><div class="scroll prose">${sw('clock', 'שעון', '25 שניות לכל שאלה')}${sw('snd', 'צליל ורטט', 'באייפון יש צליל בלבד')}
-      <ol><li>כל נקודה מקדמת את הג׳יפ מהחרמון לכיוון אילת. יוצאים עם הזריחה, ו־700 נקודות מגיעות לאילת בלילה.</li><li>יש שאלות עם תשובה אחת, כמו ״מי היה שר הביטחון בזמן מלחמת ששת הימים?״. ככל שהשאלה קשה יותר, היא שווה יותר. כל ניסיון שגוי מוריד 10 נקודות.</li><li>יש שאלות פתוחות, כמו ״מקום בצפון הארץ״. כל תשובה נכונה מתקבלת, ותשובה פחות מוכרת שווה יותר. אפשר לענות על כל יישוב, נחל, הר ואתר בארץ: ${D.nPlaces.toLocaleString('he')} מקומות.</li>
-      <li>בשאלות ״איפה זה?״ לוחצים על המפה. הלחיצה הראשונה מתקרבת, ועוד לחיצה מדייקת. עד 5 ק״מ מהמקום: 100 נקודות. עד ${IL.PIN} ק״מ נחשב נכון.</li><li>כל מקום שמצאת קם על המפה כעיירה קטנה, ונשאר שם. ${TOWNS.length} מקומות מחכים.</li><li>נושא חדש מוצג קודם בכרטיס, והשאלה עליו באה קצת אחר כך. מקומות שכולם מכירים, כמו חיפה, נשאלים ישר. כך גם בסיבוב בנושא אחד, כשנגמרו הכרטיסים של אותו סיבוב.</li>
-      <li>מה שטעית בו חוזר בסוף אותו סיבוב ושוב באתגר של מחר, ואחר כך במרווחים שגדלים עד חודש. כשמצטברות יותר מ־10 חזרות, נכנס רק דבר חדש אחד בכל סיבוב.</li></ol>
-      <p class="small">הקושי והנדירות נקבעים לפי כמה קוראים וכותבים על הנושא בוויקיפדיה, ובמקומות גם לפי גודל היישוב. זו הערכה, לא סקר. רשימות האישים נכונות ל־${D.asOf}. ההתקדמות נשמרת רק בטלפון הזה.</p>
-      <details><summary>מקורות וקרדיטים</summary><p class="cred">התבליט: Terrain Tiles (Mapzen, ‏SRTM, ‏ETOPO1 ועוד). גבולות: Natural Earth. מיקומי ערים: GeoNames. צפיות: Wikimedia. רשימת המקומות: Wikidata. תיאורי המקומות: ויקיפדיה העברית, CC BY-SA 4.0. תלת־ממד: Three.js. התמונות מוויקישיתוף, הוקטנו, נחתכו ונצבעו.<br>${by.map(esc).join('<br>')}</p></details></div></div>`;
+  function show(id) { const x = I[id]; if ($('#hits')) { $('#hits').innerHTML = ''; $('#find').blur(); } W.clear(); anchors([id], 1); if (isArea(id)) W.light(id, 'on'); W.tag(x.xy, nameOf(id), 'star', { keep: 1 }); drawer(`<h2>${nameOf(id)}</h2>${id[0] === 'a' ? '' : `<p class="lead">${rel(id)}</p>`}<p>${IL.HOOK[x.n] || x.d || (x.facts || []).slice(1).join(' ')}</p>${btn('mymap', 'חזרה למפה')}`, 'low'); $('.mask').classList.add('clear'); W.go(isArea(id) ? wrap([id], 20) : wrap([id], 60), 600); }
+  let role = 'pm';
+  function people() { stage('page'); W.clear(); const L = IL.IDS.filter((id) => I[id].k === 'p' && I[id].r === role); ui.innerHTML = `<header class="bar"><h2>האנשים</h2><span class="pill">${L.filter((id) => IL.learned(st, id)).length} מתוך ${L.length}</span></header><div class="tabs">${Object.keys(IL.RT).map((r) => `<button data-a="role" data-r="${r}" aria-pressed="${r === role}">${IL.RT[r]}</button>`).join('')}</div><div class="scroll"><div class="fgrid all">${L.map((id, i) => `<button class="fopt ${IL.learned(st, id) ? '' : 'later'}" data-a="who" data-id="${id}">${face(id)}<b>${I[id].sh}</b><small>${i + 1}</small></button>`).join('')}</div></div>${nav('people')}`; $('.tabs [aria-pressed=true]').scrollIntoView({ inline: 'center', block: 'nearest' }); }
+  function who(id) { const x = I[id]; drawer(`<div class="uh">${face(id, 'lg')}<div><span class="kicker">${IL.label(x)}</span><h2>${x.n}</h2><p class="small">${nb(x.sp)}${x.party.length ? ' · ' + [...new Set(x.party)].join(', ') : ''}</p></div></div><div class="inner"><ul>${x.ev.map((e) => `<li>${nb(e)}</li>`).join('')}</ul><p class="small">${x.bio}</p><p class="cred">תמונה: ${x.cr}</p></div>${btn('shut', 'סגירה', '', 'ghost')}`); }
+  function more() {
+    stage('page'); W.clear(); const by = [...new Set(Object.values(I).filter((x) => x.k === 'p').map((x) => `${x.n}: ${x.cr}`))];
+    ui.innerHTML = `<header class="bar"><h2>עוד</h2><span></span></header><div class="scroll prose"><button class="sw" data-a="snd" aria-pressed="${!!st.snd}"><span><b>צליל ורטט</b></span><i></i></button><a class="sw" href="atlas.html"><span><b>האטלס המלא</b><small>כל האזורים וציר הזמן, בעיצוב הישן</small></span>${icon('back')}</a>
+      <h3>איך לומדים כאן</h3><ol><li><b>מעט בכל פעם.</b> שיעור הוא כמה דברים מאותו אזור או מאותה תקופה.</li><li><b>קודם רואים, אחר כך נשאלים.</b> בהתחלה עם הרבה עזרה, ובסוף בלי עזרה.</li><li><b>כל דבר חוזר כמה פעמים.</b> הוא יוצא מהשיעור רק אחרי שנזכרת בו לבד.</li><li><b>חוזרים בימים אחרים.</b> יום ראשון: ארד. יום שני: כסף. יום שלישי: זהב. אחר כך החזרות מתרחקות.</li></ol><p class="small">השיטה מבוססת על מחקרים על לימוד מפות, שמות ופנים. אין שעון ואין ניקוד.</p>
+      <details><summary>מקורות וקרדיטים</summary><p class="cred">רשימות האישים נכונות ל־${D.asOf}. גבולות: Natural Earth. מיקומים: GeoNames, Wikidata. תיאורי המקומות: ויקיפדיה העברית, CC BY-SA 4.0. התמונות מוויקישיתוף, הוקטנו ונחתכו.<br>${by.map(esc).join('<br>')}</p></details></div>${nav('set')}`;
   }
 
   /* ---------- taps ---------- */
   ui.addEventListener('submit', (e) => { e.preventDefault(); const i = $('#inp'); if (i) submit(i.value); });
-  ui.addEventListener('input', (e) => { if (e.target.id === 'find') { find = e.target.value.trim(); places(); return; } const c = $('#sub .chips'); if (c) $('#sub').innerHTML = '<div class="rowb"><div class="msg" id="msg" aria-live="polite"></div><button type="button" class="link" data-a="hint">רמז</button></div>'; });
-  $('#map').addEventListener('click', (e) => { if (!pinning()) return; const p = W.pick(e.clientX, e.clientY); if (p) pinPut(p); });
-  const leave = () => { screen(''); };
+  ui.addEventListener('input', (e) => { if (e.target.id !== 'find') return; const v = e.target.value.trim(), L = v.length < 2 ? [] : IL.search(v, (id) => ['l', 'r', 'a'].includes(I[id].k) || (I[id].k === 'c' && !I[id].cap)).slice(0, 5); $('#hits').innerHTML = L.map((id) => `<button data-a="show" data-id="${esc(id)}">${I[id].n}<small>${I[id].k === 'l' ? ({ city: 'עיר או מועצה', kib: 'קיבוץ', mosh: 'מושב', vil: 'יישוב', water: 'מים', nat: 'טבע', old: 'אתר עתיק', hood: 'שכונה', site: 'אתר' }[I[id].pk] || '') + ' · ' : ''}${I[id].rg ? I['r:' + I[id].rg].sh : ''}</small></button>`).join('') || (v.length > 1 ? '<p class="small">לא מצאתי מקום כזה.</p>' : ''); });
   ui.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-a]'); if (!b || !W) return; const a = b.dataset.a;
-    if (Date.now() - shownAt < 350 && ['next', 'cnext', 'free', 'home', 'cans', 'opt', 'gotit', 'here'].includes(a)) return;   // the second half of a double tap
-    if (['tab', 'reg', 'set', 'unpop', 'far', 'next', 'cnext', 'gotit'].includes(a)) S.tap();
-    if (a === 'unpop') { if (b.classList.contains('mask') && e.target !== b) return; $('.mask').remove(); } else if (a === 'topics') topics(); else if (a === 'more') more();
-    else if (a === 'daily') startRound('daily'); else if (a === 'free') startRound('free', b.dataset.t);
-    else if (a === 'home') { leave(); home(); } else if (a === 'quit') quit(); else if (a === 'stay') { $('.mask').remove(); if (R && R.state === 'ask') { R.t = Date.now(); if (st.clock) tick = setInterval(beat, 200); $('#inp') && $('#inp').focus({ preventScroll: true }); } }
-    else if (a === 'gotit') { R.cd.push(R.lesson); st.met[R.lesson] = 1; keep(); step(); } else if (a === 'far') pinFar(); else if (a === 'here') { if (R.pin) { if (R.state === 'ask') revealWhere(); else closingAnswer(); } } else if (a === 'hint') askHint(); else if (a === 'pick') take(b.dataset.id);
-    else if (a === 'opt') { if (R.state !== 'ask') return; if (b.dataset.id === R.hint.ok) reveal(R.hint.ok); else { R.hint.miss = true; reveal(null); } }
-    else if (a === 'next') step(); else if (a === 'cans') closingAnswer(b.dataset.id); else if (a === 'cnext') { R.qi++; if (R.qi < R.q.length) closingAsk(); else end(); }
-    else if (a === 'album') { album(); } else if (a === 'tab') { tab = b.dataset.t; album(); } else if (a === 'card') pop(b.dataset.id); else if (a === 'show') onMap(b.dataset.id); else if (a === 'regmap') onMap(null);
-    else if (a === 'reg') { reg = b.dataset.id; find = ''; $('#find').value = ''; $('#regs').querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', c === b)); places(); }
-    else if (a === 'how') how(); else if (a === 'set') { st[b.dataset.k] = st[b.dataset.k] ? 0 : 1; save(); b.setAttribute('aria-pressed', !!st[b.dataset.k]); } else if (a === 'atlas') location.href = 'atlas.html';
+    const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const a = b.dataset.a, u = b.dataset.u; if (['next', 'seen', 'learn', 'check', 'home'].includes(a) && Date.now() - busy < 220) return;
+    if (a === 'shut') { if (b.classList.contains('mask') && e.target !== b) return; const cl = $('.mask').classList.contains('clear'); $('.mask').remove(); if (cl) mymap(); return; } if (!['pick', 'ord', 'letter', 'dunno'].includes(a)) S.tap();
+    ({ home, mymap, people, set: more, track: () => path(b.dataset.t), unit: () => unit(u), learn: () => start(u, false), check: () => start(u, true), resume: () => turn(), seen: () => { IL.shown(sess(), q.card); save(); turn(); }, next: () => turn(), pick: () => pick(b.dataset.id), ord: () => ordTap(b), dunno: () => { if (q && !q.over) result(false, null); }, letter: () => { q.letter = 1; $('#msg').textContent = `שם המשפחה מתחיל ב־${I[q.a].last.replace(/^[א-ת]\. /, '')[0]}׳.`; $('#msg').className = 'msg'; b.disabled = true; $('#inp').focus({ preventScroll: true }); },
+      quit: () => drawer(`<h2>לעצור כאן?</h2><p>השיעור נשמר, ואפשר להמשיך מאותו מקום.</p>${btn('stay', 'להישאר')}${btn('home', 'לצאת', '', 'ghost')}`), stay: () => $('.mask').remove(), role: () => { role = b.dataset.r; people(); }, who: () => who(b.dataset.id), show: () => show(b.dataset.id), whole: () => mymap(), snd: () => { st.snd = st.snd ? 0 : 1; save(); b.setAttribute('aria-pressed', !!st.snd); } }[a] || (() => {}))();
   });
-  function quit() {
-    stopClock(); drawer(`<h2>לצאת מהסיבוב?</h2><p>${R.mode === 'daily' ? 'האתגר היומי יישמר, ותוכל להמשיך מהשאלה הזאת.' : 'הנקודות של הסיבוב לא יישמרו. מה שטעית בו יחזור בסיבובים הבאים.'}</p><div class="pinrow"><button class="btn" data-a="home">לצאת</button><button class="sign s" data-a="stay"><b>להישאר</b></button></div>`).dataset.a = '';
-  }
-
-  /* ---------- start ---------- */
-  const oops = (e) => { console.error(e); app.className = 'broken'; ui.innerHTML = '<div class="boot"><h1 class="title"><span>מהחרמון</span><span>לאילת</span></h1><p>המפה לא נטענה. בדוק את החיבור ורענן את הדף.</p></div>'; };
-  const V = (document.currentScript && new URL(document.currentScript.src).search) || '';
-  createWorld($('#map'), $('#tags'), M, { land: 'land.bin' + V, free, still: () => calm.matches, towns: TOWNS }).then(async (w) => {
-    W = w; window.ILAPP = { get st() { return st; }, get R() { return R; }, W, go: startRound, home };   // for checks from the console
-    if (document.fonts && document.fonts.load) await Promise.race([Promise.all([document.fonts.load('700 40px Karantina', 'א'), document.fonts.load('700 40px Numbers', '1'), document.fonts.load('700 16px Assistant', 'א1')]), new Promise((r) => setTimeout(r, 1500))]).catch(() => {}); fit(); home(0); app.classList.add('ready');
-  }).catch(oops);
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    const had = !!navigator.serviceWorker.controller; let once = false;   // a new version arrived: show it now if nobody is mid-round
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once && !R) { once = true; location.reload(); } }); navigator.serviceWorker.register('sw.js').catch(() => {});
-  }
+  window.ILAPP = { get st() { return st; }, get q() { return q; }, W, start, home, turn, save };   // for checks from the console
+  fit(); home(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => W.resize());
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') { const had = !!navigator.serviceWorker.controller; let once = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once && !app.className.includes('lesson')) { once = true; location.reload(); } }); navigator.serviceWorker.register('sw.js').catch(() => {}); }   // a new version arrived: show it, unless in a lesson
 })();

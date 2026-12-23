@@ -116,9 +116,9 @@
   // "about 12 km north-east of Afula": computed, so it is right for every place
   const ANCHOR = ['ירושלים', 'תל אביב', 'חיפה', 'באר שבע', 'אילת', 'טבריה', 'נתניה', 'אשדוד', 'אשקלון', 'עפולה', 'קריית שמונה', 'צפת', 'מצפה רמון', 'דימונה', 'נהריה'].map((n) => 'c:' + n);
   const DIR = ['ממזרח', 'מדרום־מזרח', 'מדרום', 'מדרום־מערב', 'ממערב', 'מצפון־מערב', 'מצפון', 'מצפון־מזרח'];
-  function rel(id) {
-    const x = I[id].xy, a = ANCHOR.filter((q) => q !== id && kmXY(I[q].xy, x) >= 4).sort((p, q) => kmXY(I[p].xy, x) - kmXY(I[q].xy, x))[0], y = I[a].xy, km = kmXY(y, x);
-    return `כ־${km < 20 ? Math.round(km) : Math.round(km / 5) * 5} ק״מ ${DIR[(Math.round(Math.atan2(x[1] - y[1], x[0] - y[0]) / (Math.PI / 4)) + 8) % 8]} ל${I[a].n}, בקו ישר.`;
+  function rel(id, from = ANCHOR) {
+    const x = I[id].xy, a = from.filter((q) => q !== id && kmXY(I[q].xy, x) >= 4).sort((p, q) => kmXY(I[p].xy, x) - kmXY(I[q].xy, x))[0], y = I[a].xy, km = kmXY(y, x);
+    return `כ־${km < 20 ? Math.round(km) : Math.round(km / 5) * 5} ק״מ ${DIR[(Math.round(Math.atan2(x[1] - y[1], x[0] - y[0]) / (Math.PI / 4)) + 8) % 8]} ל${/^ה(כנרת|חרמון|מכתש)/.test(I[a].n) ? I[a].n.slice(1) : I[a].n}, בקו ישר.`;
   }
 
   /* ---------- what the player remembers ----------
