@@ -105,31 +105,90 @@
   const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
   const rng = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   const shuffle = (a, r) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const dayNo = (d) => Math.round(Date.parse(d + 'T00:00:00Z') / 864e5);
   const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
-  // every round: one question on each of the four offices, two on the map, and one more about an event
-  const SLOTS = ['pm', 'map', 'def', 'cos', 'map', 'pres', 'event'];
-  const POOL = { event: CATS.filter((c) => c.id.startsWith('q:') || c.topic === 'event') };
-  ['pm', 'pres', 'def', 'cos', 'map'].forEach((t) => { POOL[t] = CATS.filter((c) => c.topic === t); });
-  const EPOCH = dayNo('2026-12-01'), clash = (out, c) => out.some((o) => o.id === c.id || o.fam === c.fam);
-
-  function daily(date) {
-    const day = dayNo(date) - EPOCH, used = {}, out = [];
-    SLOTS.forEach((t) => {
-      const per = SLOTS.filter((x) => x === t).length, k = used[t] = (used[t] || 0) + 1, L = POOL[t], n = L.length;
-      const p = day * per + k - 1, lap = Math.floor(p / n), order = shuffle(L, rng(hash(t + ':' + lap)));
-      const i = ((p % n) + n) % n; let c = order[i];
-      for (let j = 1; j < n && clash(out, c); j++) c = order[(i + j) % n];
-      out.push(c);
-    });
-    return shuffle(out, rng(hash('order:' + date))).map((c) => c.id);
+  /* ---------- where is it on the map? ---------- */
+  const kmXY = (a, b) => Math.hypot((a[0] - b[0]) / 250 * 111.32, (a[1] - b[1]) / 250 * 111.32);
+  const PIN = 15;   // km: this close counts as knowing the place
+  const WHERE = D.where.map(([id, lv, big]) => ({ id: 'w:' + id, topic: 'where', fam: 'w:' + id, where: 1, lv, big, t: `איפה ${I[id].n}?`, m: [id], has: new Set([id]), near: new Set(), maybe: [] }));
+  WHERE.forEach((c) => { CAT[c.id] = c; });
+  const gap = (id, xy) => Math.max(0, kmXY(I[id].xy, xy) - ((CAT['w:' + id] || {}).big || 0));
+  function pin(id, xy, hint) { const km = gap(id, xy), p = km <= 5 ? 100 : km <= 10 ? 80 : km <= PIN ? 60 : km <= 25 ? 30 : 0; return { km, ok: km <= PIN, p: hint ? Math.min(p, 40) : p }; }
+  // "about 12 km north-east of Afula": computed, so it is right for every place
+  const ANCHOR = ['ירושלים', 'תל אביב', 'חיפה', 'באר שבע', 'אילת', 'טבריה', 'נתניה', 'אשדוד', 'אשקלון', 'עפולה', 'קריית שמונה', 'צפת', 'מצפה רמון', 'דימונה', 'נהריה'].map((n) => 'c:' + n);
+  const DIR = ['ממזרח', 'מדרום־מזרח', 'מדרום', 'מדרום־מערב', 'ממערב', 'מצפון־מערב', 'מצפון', 'מצפון־מזרח'];
+  function rel(id) {
+    const x = I[id].xy, a = ANCHOR.filter((q) => q !== id && kmXY(I[q].xy, x) >= 4).sort((p, q) => kmXY(I[p].xy, x) - kmXY(I[q].xy, x))[0], y = I[a].xy, km = kmXY(y, x);
+    return `כ־${km < 20 ? Math.round(km) : Math.round(km / 5) * 5} ק״מ ${DIR[(Math.round(Math.atan2(x[1] - y[1], x[0] - y[0]) / (Math.PI / 4)) + 8) % 8]} ל${I[a].n}, בקו ישר.`;
   }
-  // topic: 'all' or one of pm pres def cos map event; recent = question ids asked lately (newest last)
-  function free(topic, recent, r) {
-    const out = [], late = new Map(recent.map((id, i) => [id, i + 1]));
-    const take = (L) => { const s = shuffle(L, r).sort((a, b) => (late.get(a.id) || 0) - (late.get(b.id) || 0)); out.push(s.find((c) => !clash(out, c)) || s.find((c) => !out.includes(c))); };
-    if (topic === 'all') SLOTS.forEach((t) => take(POOL[t])); else while (out.length < Q) take(POOL[topic]);
-    return shuffle(out, r).map((c) => c.id);
+
+  /* ---------- what the player remembers ----------
+     st.rep[question] = {b: how many times in a row, d: the day to ask again}; st.met[subject] = its card was already shown */
+  const INT = [1, 3, 8, 20, 30], HIST = CATS.filter((c) => c.one), OPEN = CATS.filter((c) => !c.one);
+  const subj = (c) => c.e || c.id;   // the four offices of one event share a card
+  const POOL = { where: WHERE, map: OPEN.filter((c) => c.topic === 'map'), all: [...HIST, ...WHERE], event: HIST.filter((c) => c.e) };
+  ['pm', 'pres', 'def', 'cos'].forEach((t) => { POOL[t] = HIST.filter((c) => c.topic === t); });
+  const due = (L, st, today) => L.filter((c) => st.rep[c.id] && st.rep[c.id].d <= today).sort((a, b) => { const x = st.rep[a.id], y = st.rep[b.id]; return !x.b !== !y.b ? (x.b ? 1 : -1) : x.d !== y.d ? (x.d < y.d ? -1 : 1) : x.b - y.b; });   // what was missed goes first
+  /* how: 'good' | 'help' (a hint or a second try) | 'miss'. fresh = its card was shown in this very round.
+     Known without ever seeing a card: ask again in eight days. A miss: again in this round (see back), and tomorrow. */
+  function learn(st, c, how, today, fresh) {
+    const q = st.rep[c.id], to = (b) => { st.rep[c.id] = { b, d: addDays(today, INT[b]) }; };
+    if (how === 'miss') to(0); else if (how === 'help') to(0);
+    else if (!q) to(fresh || st.met[subj(c)] ? 1 : 2); else if (q.d <= today) to(Math.min(INT.length - 1, q.b + 1));   // asked before its time: nothing changes
+    st.met[subj(c)] = 1; return st.rep[c.id];
+  }
+
+  /* ---------- the plan of a round ----------
+     Mostly what is waiting to be repeated, and a little that is new. New things get a short card, and the question comes a little later.
+     -> {cats: seven question ids, cards: {place in the round: [subjects to show before it]}} */
+  const HEAVY = 10;   // more than this waiting: only one new thing in the round
+  function plan(topic, st, today, r) {
+    const out = [], fresh = new Set(), clash = (c) => out.some((o) => o.id === c.id || o.fam === c.fam), rem = (c) => st.rep[c.id];
+    const late = new Map(st.recent.map((id, i) => [id, i + 1])), stale = (L) => shuffle(L, r).sort((a, b) => (late.get(a.id) || 0) - (late.get(b.id) || 0));
+    const open = (L, n) => { for (; n > 0; n--) { const s = stale(L); out.push(s.find((c) => !clash(c)) || s.find((c) => !out.includes(c))); } };
+    const POOLT = topic === 'all' ? POOL.all : POOL[topic], heavy = topic !== 'map' && due(POOLT, st, today).length > HEAVY;
+    function fill(L, n, cards) {
+      const end = out.length + n, left = () => end - out.length, add = (S, k) => { for (const c of S) { if (k <= 0 || !left()) return; if (!clash(c)) { out.push(c); k--; } } };
+      const few = (S) => { const cnt = (c) => out.filter((o) => o.topic === c.topic).length; return S.sort((a, b) => cnt(a) - cnt(b)); };   // keep the four offices mixed
+      const known = () => few(shuffle(L.filter((c) => !rem(c) && st.met[subj(c)]), r));
+      const fam = (S) => { const g = new Map(); S.forEach((c) => { const k = subj(c); if (!g.has(k)) g.set(k, []); g.get(k).push(c); }); return [...g.values()]; };
+      const novel = () => {
+        while (left() && cards > 0) {
+          const S = L.filter((c) => !rem(c) && !st.met[subj(c)] && !clash(c)); if (!S.length) return;
+          const W = S.filter((c) => c.where), E = fam(S.filter((c) => c.e)).sort((a, b) => I[b[0].e].v - I[a[0].e].v), F = fam(S.filter((c) => c.one && !c.e)).sort((a, b) => I[b[0].m[0]].v - I[a[0].m[0]].v);
+          const easy = W.filter((c) => !c.lv), hard = W.filter((c) => c.lv), from = W.length ? (easy.length && (!hard.length || r() < 0.5) ? easy : hard).map((c) => [c]) : F.length && (!E.length || r() < 0.25) ? F : E, g = from[Math.floor(r() * Math.min(6, from.length))];
+          if (g[0].where && !g[0].lv) { out.push(g[0]); continue; }   // Haifa needs no introduction
+          few(shuffle(g, r)).slice(0, Math.min(2, left())).forEach((c) => out.push(c)); fresh.add(subj(g[0])); cards--;
+        }
+      };
+      add(due(L, st, today), n - Math.max(1, Math.round(n / 4)));
+      if (heavy) cards = Math.min(cards, fresh.size ? 0 : 1); { const k = left(); add(known(), k > 1 ? Math.ceil(k / 2) : heavy || r() < 0.33 ? 0 : 1); novel(); }
+      add(due(L, st, today), n); add(known(), n);
+      add(L.filter(rem).sort((a, b) => (rem(a).d < rem(b).d ? -1 : 1)), n); novel(); add(shuffle(L, r).sort((a, b) => (a.where ? a.lv - b.lv : a.pt - b.pt)), n);   // the easy ones first
+    }
+    if (topic === 'all') { open(OPEN, 1); fill(HIST, 4, 2); fill(WHERE, 2, 2); }
+    else if (topic === 'map') open(POOL.map, Q);
+    else fill(POOL[topic], Q, 3);
+    // things with a card come later in the round, two questions of one event never side by side
+    const first = shuffle(out.filter((c) => !fresh.has(subj(c))), r), g = shuffle([...fresh], r).map((s) => out.filter((c) => subj(c) === s)), later = [0, 1].flatMap((i) => g.map((x) => x[i]).filter(Boolean));
+    const seq = first.splice(0, Math.max(1, first.length - later.length)); while (first.length || later.length) { if (later.length) seq.push(later.shift()); if (first.length) seq.push(first.shift()); }
+    const cards = {}; fresh.forEach((s) => { const i = Math.max(0, seq.findIndex((c) => subj(c) === s) - 2); (cards[i] = cards[i] || []).push(s); });
+    return { cats: seq.map((c) => c.id), cards };
+  }
+  /* the end of the round: everything missed in it, then a few that were waiting from other days -> [{c, from: 'again' | 'due'}] */
+  function back(topic, st, missed, asked, today) {
+    const L = topic === 'map' ? [] : due(POOL[topic], st, today).filter((c) => !asked.includes(c.id) && !missed.includes(c.id)), late = L.filter((c) => !st.rep[c.id].b).length, n = Math.min(9 - missed.length, Math.max(3 - missed.length, late, L.length > HEAVY ? 3 : 1));   // yesterday's misses are all asked today
+    return [...missed.map((id) => ({ c: CAT[id], from: 'again' })), ...L.slice(0, Math.max(0, n)).map((c) => ({ c, from: 'due' }))];
+  }
+  // progress kept by the first two versions of the game
+  function migrate(st, today) {
+    if (st.m3) return st; st.m3 = 1;
+    st.recent.forEach((id) => { const c = CAT[id]; if (c && c.one) st.met[subj(c)] = 1; });
+    Object.entries(st.box || {}).forEach(([id, b]) => {
+      const x = I[id]; if (!x || b.b > 0) return;
+      const c = x.k === 'e' ? CAT[`q:${x.sh}:${b.k}`] : x.k === 'p' ? b.k === 'fact' && HIST.find((q) => q.id.startsWith(`f:${id.slice(2)}:`)) : CAT['w:' + id];
+      if (c) { st.rep[c.id] = { b: 0, d: today }; st.met[subj(c)] = 1; }
+    });
+    return st;
   }
 
   /* ---------- teaching ---------- */
@@ -157,19 +216,7 @@
     return { ok, opts: shuffle([ok, ...out], r) };
   }
 
-  /* ---------- spaced repeats ---------- */
-  const INT = [0, 1, 3, 7, 14, 30];
-  function grade(st, id, good, today) {
-    const b = st.box[id] || { b: 0, d: today }; b.b = good ? Math.min(INT.length - 1, b.b + 1) : 0; b.d = addDays(today, INT[b.b]); st.box[id] = b; return b;
-  }
-  // Three closing questions: first what is due from earlier rounds (one, two when a lot is waiting), then what this round showed.
-  function closing(st, shown, today, r) {
-    const now = uniq(shown).filter(canAsk);
-    const due = shuffle(Object.keys(st.box).filter((id) => I[id] && st.box[id].d <= today && !now.includes(id) && canAsk(id)), r).sort((a, b) => st.box[a].b - st.box[b].b);
-    const nd = Math.min(due.length, due.length > 6 ? 2 : 1), out = due.slice(0, nd);
-    out.push(...now.slice(0, 3 - out.length)); due.slice(nd).forEach((id) => { if (out.length < 3) out.push(id); });
-    return out;
-  }
+  /* ---------- small questions about what was just seen ---------- */
   const canAsk = (id) => { const x = I[id]; if (!x) return false; return x.k === 'e' ? Object.keys(x.who4).length > 0 : x.k === 'a' ? x.key !== 'gaza' : x.cap !== x.n || !x.cap; };
   const yr = (s) => +s.slice(0, 4);
   const ROLE = { pm: 'ראש הממשלה', pres: 'הנשיא', def: 'שר הביטחון', cos: 'הרמטכ״ל' };
@@ -180,7 +227,7 @@
   /* a question about one answer -> {id, kind, ask, big, img, map:'pin'|'hl'|null, opts:[{id,t}], ans}
      prefer = the kind of question that was missed last time about this answer. Never about years. */
   function question(id, r, prefer) {
-    const x = I[id], pick = (a) => a[Math.floor(r() * a.length)], gap = (a, b) => Math.hypot(I[a].xy[0] - I[b].xy[0], I[a].xy[1] - I[b].xy[1]);
+    const x = I[id], pick = (a) => a[Math.floor(r() * a.length)], apart = (a, b) => Math.hypot(I[a].xy[0] - I[b].xy[0], I[a].xy[1] - I[b].xy[1]);
     const mk = (kind, ask, big, ans, lab, wrong, more) => ({ id, kind, ask, big, img: '', map: null, ans, opts: shuffle([[ans, lab], ...wrong].map(([i, t]) => ({ id: i, t })), r), ...more });
     const three = (L) => shuffle(L.slice(0, 6), r).slice(0, 3).map((q) => [q, I[q].n]);
     if (x.k === 'p') {
@@ -197,13 +244,12 @@
     if (x.k === 'c' || x.k === 'l') {
       const rg = 'r:' + x.rg, lab = I[rg], tell = [lab.n, lab.sh].some((t) => t.includes(x.n) || x.n.includes(t));   // "Eilat is in: Eilat" teaches nothing
       if (tell || (prefer ? prefer === 'pin' : r() < 0.5)) return { id, kind: 'pin', ask: 'איפה במפה?', big: x.n, img: '', map: 'pin', opts: [], ans: id };
-      const far = IDS.filter((q) => I[q].k === 'r' && q !== rg && !['r:kinneret', 'r:deadsea'].includes(q) && gap(q, id) > 95 && !I[q].ar.some((a) => (x.ar || lab.ar).concat(x.am || []).includes(a))).sort((a, b) => gap(a, id) - gap(b, id));
+      const far = IDS.filter((q) => I[q].k === 'r' && q !== rg && !['r:kinneret', 'r:deadsea'].includes(q) && apart(q, id) > 95 && !I[q].ar.some((a) => (x.ar || lab.ar).concat(x.am || []).includes(a))).sort((a, b) => apart(a, id) - apart(b, id));
       return mk('region', 'באיזה אזור נמצא המקום', x.n + '?', rg, lab.sh, shuffle(far.slice(0, 5), r).slice(0, 3).map((q) => [q, I[q].sh]));
     }
-    const pool = IDS.filter((q) => I[q].k === x.k && q !== id && I[q].key !== 'gaza').sort((a, b) => gap(a, id) - gap(b, id));
+    const pool = IDS.filter((q) => I[q].k === x.k && q !== id && I[q].key !== 'gaza').sort((a, b) => apart(a, id) - apart(b, id));
     return mk('hl', 'איך נקרא האזור המסומן?', '', id, x.sh, shuffle(pool.slice(0, 6), r).slice(0, 3).map((q) => [q, I[q].sh]), { map: 'hl' });
   }
-  const kmXY = (a, b) => Math.hypot((a[0] - b[0]) / 250 * 111.32, (a[1] - b[1]) / 250 * 111.32);
   // free search for the study screen: names that start with the text first, then names that contain it
   function search(text, ok) {
     const k = norm(text); if (k.length < 2) return [];
@@ -220,9 +266,9 @@
   }
   const stopAt = (f) => D.map.stops.filter((s) => s[1] <= f + 1e-6).pop();
 
-  const blank = () => ({ v: 1, got: {}, seen: {}, box: {}, recent: [], best: 0, rounds: 0, days: {}, daily: null, snd: 1, clock: 1 });
+  const blank = () => ({ v: 1, got: {}, seen: {}, box: {}, rep: {}, met: {}, recent: [], best: 0, rounds: 0, days: {}, daily: null, snd: 1, clock: 1 });
   function streak(days, today) { let d = days[today] ? today : addDays(today, -1), n = 0; while (days[d]) { n++; d = addDays(d, -1); } return n; }
 
-  root.IL = { D, I, IDS, CATS, CAT, Q, TNAME, ROLE, POOL, TOP, norm, match, inCat, points, score, hash, rng, shuffle, daily, free, suggest, hint, grade, closing, canAsk, question, label, noYear, search, kmXY, along, stopAt, blank, streak, addDays, group };
+  root.IL = { D, I, IDS, CATS, CAT, Q, TNAME, ROLE, POOL, HIST, OPEN, WHERE, ANCHOR, TOP, norm, match, inCat, points, score, hash, rng, shuffle, PIN, pin, rel, subj, due, learn, plan, back, migrate, suggest, hint, canAsk, question, label, noYear, search, kmXY, along, stopAt, blank, streak, addDays, group };
   if (typeof module !== 'undefined') module.exports = root.IL;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

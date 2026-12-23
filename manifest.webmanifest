@@ -1,2 +1,2 @@
-{"name":"מהחרמון לאילת","short_name":"לאילת","id":"./","start_url":"./","scope":"./","lang":"he","dir":"rtl","display":"standalone","orientation":"portrait","background_color":"#b7d1da","theme_color":"#b7d1da",
+{"name":"מהחרמון לאילת","short_name":"לאילת","id":"./","start_url":"./","scope":"./","lang":"he","dir":"rtl","display":"standalone","orientation":"portrait","background_color":"#4f86a8","theme_color":"#0e2029",
 "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
